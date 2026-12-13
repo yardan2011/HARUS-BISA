@@ -1013,3 +1013,548 @@ setInterval(() => {
 }, 250);
 
 initGuiEditor();
+const _g3Bus = typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("GTA_SANDBOX_UI3D_BUS")
+  : null;
+const _g3Tab = typeof _socTabId !== "undefined"
+  ? _socTabId
+  : "gui_" + Math.random().toString(36).slice(2, 8);
+const _g3Remote = new Map();
+const _g3MeshLokal = new Map();
+const _g3MeshRemote = new Map();
+let _g3Pilih = "";
+
+function g3Room() {
+  return typeof socGetRoomIdAktif === "function" ? socGetRoomIdAktif() : "lobby";
+}
+
+function g3Key() {
+  const pid = typeof plotAktifId !== "undefined" && plotAktifId ? plotAktifId : "default";
+  return "GTA_SANDBOX_UI3D_PLOT_" + pid;
+}
+
+function g3Baca() {
+  try {
+    const raw = localStorage.getItem(g3Key());
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function g3Simpan(list) {
+  localStorage.setItem(g3Key(), JSON.stringify(list));
+}
+
+function g3Script(item) {
+  if (!item || !item.script || !String(item.script).trim()) return;
+  try {
+    new Function("ui", "player", item.script)(
+      item,
+      typeof player !== "undefined" ? player : null
+    );
+  } catch (e) {}
+}
+
+function g3GambarCanvas(item, ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = item.bg || "#0f172a";
+  ctx.globalAlpha = item.opacity !== undefined ? Number(item.opacity) : 0.9;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+  if (item.barOn) {
+    const maxHp = Math.max(1, Number(item.maxHp) || 100);
+    const pct = Math.max(0, Math.min(1, (Number(item.hp) || 0) / maxHp));
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(14, h - 36, w - 28, 22);
+    ctx.fillStyle = item.barColor || "#22c55e";
+    ctx.fillRect(14, h - 36, (w - 28) * pct, 22);
+  }
+  ctx.fillStyle = item.textColor || "#f8fafc";
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(item.teks || "UI"), w / 2, item.barOn ? h * 0.36 : h * 0.5);
+}
+
+function g3RenderScreen(list) {
+  let layer = document.getElementById("gui-screen-overlay-layer");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "gui-screen-overlay-layer";
+    layer.style.cssText =
+      "position:fixed;inset:0;pointer-events:none;z-index:5200;overflow:hidden;";
+    document.body.appendChild(layer);
+  }
+  const items = list.filter(it => it.mode === "screen");
+  const ids = new Set(items.map(it => it.id));
+  Array.from(layer.children).forEach(el => {
+    if (!ids.has(el.dataset.uid)) el.remove();
+  });
+  items.forEach(it => {
+    let el = layer.querySelector("[data-uid='" + it.id + "']");
+    if (!el) {
+      el = document.createElement("div");
+      el.dataset.uid = it.id;
+      layer.appendChild(el);
+    }
+    const pct = Math.max(
+      0,
+      Math.min(100, ((Number(it.hp) || 0) / Math.max(1, Number(it.maxHp) || 100)) * 100)
+    );
+    el.style.cssText =
+      "position:fixed;transform:translate(-50%,-50%) rotate(" + (Number(it.rz) || 0) + "deg);" +
+      "left:" + (Number(it.sx) || 50) + "%;top:" + (Number(it.sy) || 14) + "%;" +
+      "width:" + Math.max(40, Number(it.sw) || 180) + "px;" +
+      "height:" + Math.max(24, Number(it.sh) || 54) + "px;" +
+      "background:" + (it.bg || "#0f172a") + ";color:" + (it.textColor || "#f8fafc") + ";" +
+      "border-radius:8px;padding:4px 8px;display:grid;align-content:center;gap:4px;" +
+      "font-weight:700;font-size:12px;text-align:center;";
+    el.innerHTML =
+      "<div>" + String(it.teks || "UI Screen") + "</div>" +
+      (it.barOn
+        ? "<div style='height:8px;background:#1e293b;border-radius:4px;overflow:hidden;'>" +
+          "<div style='height:100%;width:" + pct + "%;background:" + (it.barColor || "#22c55e") + ";'></div></div>"
+        : "");
+  });
+}
+
+function g3UpdateMesh(map, key, item, anchor) {
+  if (typeof THREE === "undefined" || typeof scene === "undefined") return;
+  let ent = map.get(key);
+  if (!ent) {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 96;
+    const ctx = cv.getContext("2d");
+    const tex = new THREE.CanvasTexture(cv);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+    );
+    ent = { mesh, cv, ctx, tex };
+    map.set(key, ent);
+  }
+  g3GambarCanvas(item, ent.ctx, ent.cv.width, ent.cv.height);
+  ent.tex.needsUpdate = true;
+  const parent = item.attach === "player" && anchor ? anchor : scene;
+  if (ent.mesh.parent !== parent) parent.add(ent.mesh);
+  ent.mesh.position.set(Number(item.x) || 0, Number(item.y) || 2.7, Number(item.z) || 0);
+  ent.mesh.scale.set(
+    Math.max(0.1, Number(item.w) || 2),
+    Math.max(0.1, Number(item.h) || 0.72),
+    1
+  );
+  if (item.billboard && typeof camera !== "undefined") {
+    ent.mesh.lookAt(camera.position);
+  } else {
+    const d2r = Math.PI / 180;
+    ent.mesh.rotation.set(
+      (Number(item.rx) || 0) * d2r,
+      (Number(item.ry) || 0) * d2r,
+      (Number(item.rz) || 0) * d2r
+    );
+  }
+}
+function g3CariHost() {
+  const list = document.querySelectorAll("[id*='gui'], [id*='ui-editor'], [id*='ui-studio']");
+  for (let i = 0; i < list.length; i++) {
+    const el = list[i];
+    const body = el.querySelector(".panel-body") || el;
+    if (body && body.id !== "gui-screen-overlay-layer") return body;
+  }
+  return null;
+}
+
+function g3RenderPanel(box) {
+  const list = g3Baca();
+  if (!_g3Pilih && list.length) _g3Pilih = list[0].id;
+  const aktif = list.find(x => x.id === _g3Pilih) || null;
+  box.innerHTML = "<b style='color:#38bdf8;'>UI Screen / UI 3D</b>";
+
+  const row = document.createElement("div");
+  row.style.cssText = "display:grid;grid-template-columns:1fr 1fr auto;gap:4px;";
+  const tambah = mode => {
+    const baru = {
+      id: "ui_" + Date.now(),
+      mode,
+      attach: "player",
+      billboard: true,
+      teks: mode === "screen" ? "HP 100" : "HP",
+      barOn: true,
+      hp: 100,
+      maxHp: 100,
+      barColor: "#22c55e",
+      bg: "#0f172a",
+      textColor: "#f8fafc",
+      sx: 50, sy: 14, sw: 190, sh: 54,
+      x: 0, y: 2.7, z: 0,
+      rx: 0, ry: 0, rz: 0,
+      w: 2.0, h: 0.72,
+      script: ""
+    };
+    list.push(baru);
+    _g3Pilih = baru.id;
+    g3Simpan(list);
+    g3RenderPanel(box);
+  };
+
+  const bScr = document.createElement("button");
+  bScr.type = "button";
+  bScr.textContent = "+ UI Screen";
+  bScr.style.margin = "0";
+  bScr.onclick = () => tambah("screen");
+
+  const b3d = document.createElement("button");
+  b3d.type = "button";
+  b3d.className = "btn-hijau";
+  b3d.textContent = "+ UI 3D";
+  b3d.style.margin = "0";
+  b3d.onclick = () => tambah("3d");
+
+  const bDel = document.createElement("button");
+  bDel.type = "button";
+  bDel.className = "btn-merah";
+  bDel.textContent = "X";
+  bDel.style.cssText = "width:auto;margin:0;padding:4px 8px;";
+  bDel.onclick = () => {
+    if (!aktif) return;
+    const sisa = list.filter(x => x.id !== aktif.id);
+    const old = _g3MeshLokal.get(aktif.id);
+    if (old && old.mesh.parent) old.mesh.parent.remove(old.mesh);
+    _g3MeshLokal.delete(aktif.id);
+    _g3Pilih = sisa.length ? sisa[0].id : "";
+    g3Simpan(sisa);
+    g3RenderPanel(box);
+  };
+  row.append(bScr, b3d, bDel);
+  box.appendChild(row);
+
+  if (list.length) {
+    const sel = document.createElement("select");
+    list.forEach(it => {
+      const o = document.createElement("option");
+      o.value = it.id;
+      o.textContent = "[" + String(it.mode || "3d").toUpperCase() + "] " + it.teks;
+      if (it.id === _g3Pilih) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => {
+      _g3Pilih = sel.value;
+      g3RenderPanel(box);
+    };
+    box.appendChild(sel);
+  }
+  if (!aktif) return;
+
+  const selMode = document.createElement("select");
+  [["screen", "Tipe: UI Screen (Layar)"], ["3d", "Tipe: UI 3D (Player/World)"]].forEach(p => {
+    const o = document.createElement("option");
+    o.value = p[0];
+    o.textContent = p[1];
+    if ((aktif.mode || "3d") === p[0]) o.selected = true;
+    selMode.appendChild(o);
+  });
+  selMode.onchange = () => {
+    aktif.mode = selMode.value;
+    g3Simpan(list);
+    g3RenderPanel(box);
+  };
+  box.appendChild(selMode);
+
+  const field = (label, key, tipe) => {
+    const r = document.createElement("label");
+    r.style.cssText =
+      "display:grid;grid-template-columns:78px 1fr;gap:4px;align-items:center;font-size:11px;";
+    r.innerHTML = "<span>" + label + "</span>";
+    const inp = document.createElement("input");
+    inp.type = tipe || "text";
+    inp.step = "0.1";
+    inp.value = aktif[key] !== undefined ? aktif[key] : "";
+    inp.style.margin = "0";
+    inp.oninput = () => {
+      aktif[key] = tipe === "number" ? Number(inp.value) : inp.value;
+      g3Simpan(list);
+    };
+    r.appendChild(inp);
+    box.appendChild(r);
+  };
+
+  field("Teks", "teks", "text");
+  field("HP", "hp", "number");
+  field("Max HP", "maxHp", "number");
+
+  if (aktif.mode === "screen") {
+    field("Layar X%", "sx", "number");
+    field("Layar Y%", "sy", "number");
+    field("Lebar px", "sw", "number");
+    field("Tinggi px", "sh", "number");
+    field("Rotate Z", "rz", "number");
+  } else {
+    const selAt = document.createElement("select");
+    ["player", "world"].forEach(m => {
+      const o = document.createElement("option");
+      o.value = m;
+      o.textContent = "Tempel di: " + m;
+      if (aktif.attach === m) o.selected = true;
+      selAt.appendChild(o);
+    });
+    selAt.onchange = () => {
+      aktif.attach = selAt.value;
+      g3Simpan(list);
+    };
+    box.appendChild(selAt);
+
+    const lb = document.createElement("label");
+    lb.style.cssText = "display:flex;gap:6px;align-items:center;font-size:11px;";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!aktif.billboard;
+    cb.style.width = "auto";
+    cb.onchange = () => {
+      aktif.billboard = cb.checked;
+      g3Simpan(list);
+    };
+    lb.append(cb, document.createTextNode("Hadap kamera (Billboard)"));
+    box.appendChild(lb);
+
+    field("Pos X", "x", "number");
+    field("Pos Y", "y", "number");
+    field("Pos Z", "z", "number");
+    field("Rot X", "rx", "number");
+    field("Rot Y", "ry", "number");
+    field("Rot Z", "rz", "number");
+    field("Lebar W", "w", "number");
+    field("Tinggi H", "h", "number");
+  }
+
+  const ta = document.createElement("textarea");
+  ta.rows = 3;
+  ta.placeholder = "Script (contoh: ui.teks = 'HP ' + Math.round(ui.hp);)";
+  ta.value = aktif.script || "";
+  ta.oninput = () => {
+    aktif.script = ta.value;
+    g3Simpan(list);
+  };
+  box.appendChild(ta);
+}
+if (_g3Bus) {
+  _g3Bus.onmessage = ev => {
+    const d = ev.data;
+    if (!d || d.tabId === _g3Tab) return;
+    if ((d.roomId || "lobby") !== g3Room()) {
+      _g3Remote.delete(d.tabId);
+      return;
+    }
+    _g3Remote.set(d.tabId, {
+      items: (d.items || []).filter(x => x.mode !== "screen"),
+      lastMs: performance.now()
+    });
+  };
+}
+
+setInterval(() => {
+  const host = g3CariHost();
+  if (host) {
+    let box = document.getElementById("gui-mode-screen-3d-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "gui-mode-screen-3d-box";
+      box.style.cssText =
+        "margin-top:10px;padding-top:10px;border-top:1px solid #334155;display:grid;gap:6px;";
+      host.appendChild(box);
+      g3RenderPanel(box);
+    } else if (box.parentNode !== host || box !== host.lastElementChild) {
+      host.appendChild(box);
+    }
+  }
+  if (_g3Bus) {
+    _g3Bus.postMessage({ tabId: _g3Tab, roomId: g3Room(), items: g3Baca() });
+  }
+}, 160);
+
+(function g3Loop() {
+  requestAnimationFrame(g3Loop);
+  const list = g3Baca();
+  list.forEach(g3Script);
+  g3RenderScreen(list);
+
+  const list3d = list.filter(x => x.mode !== "screen");
+  const ids3d = new Set(list3d.map(x => x.id));
+  _g3MeshLokal.forEach((ent, id) => {
+    if (!ids3d.has(id)) {
+      if (ent.mesh.parent) ent.mesh.parent.remove(ent.mesh);
+      _g3MeshLokal.delete(id);
+    }
+  });
+  list3d.forEach(it => {
+    g3UpdateMesh(_g3MeshLokal, it.id, it, typeof player !== "undefined" ? player : null);
+  });
+
+  const now = performance.now();
+  const remKeys = new Set();
+  _g3Remote.forEach((pack, tid) => {
+    if (now - pack.lastMs > 4000) return;
+    const rem = typeof _socRemoteAvatars !== "undefined" ? _socRemoteAvatars.get(tid) : null;
+    pack.items.forEach(it => {
+      if (it.attach === "player" && !rem) return;
+      const rk = tid + ":" + it.id;
+      remKeys.add(rk);
+      g3UpdateMesh(_g3MeshRemote, rk, it, rem ? rem.rig : null);
+    });
+  });
+  _g3MeshRemote.forEach((ent, rk) => {
+    if (!remKeys.has(rk)) {
+      if (ent.mesh.parent) ent.mesh.parent.remove(ent.mesh);
+      _g3MeshRemote.delete(rk);
+    }
+  });
+})();
+function g3SinkronEditMode() {
+  if (typeof semuaObjekKota === "undefined" || !Array.isArray(semuaObjekKota)) return;
+  const devOn = typeof modeDev !== "undefined" && modeDev;
+  const list = g3Baca();
+  let berubah = false;
+
+  _g3MeshLokal.forEach((ent, id) => {
+    const item = list.find(x => x.id === id);
+    const mesh = ent.mesh;
+    const bolehGizmo = devOn && item && item.mode === "3d" && item.attach === "world";
+    const idx = semuaObjekKota.indexOf(mesh);
+
+    if (bolehGizmo) {
+      mesh.userData.isUi3dGizmo = true;
+      mesh.userData.ui3dId = id;
+      if (idx === -1) semuaObjekKota.push(mesh);
+
+      const r2d = 180 / Math.PI;
+      const nx = Number(mesh.position.x.toFixed(2));
+      const ny = Number(mesh.position.y.toFixed(2));
+      const nz = Number(mesh.position.z.toFixed(2));
+      const nw = Number(Math.max(0.1, mesh.scale.x).toFixed(2));
+      const nh = Number(Math.max(0.1, mesh.scale.y).toFixed(2));
+      const nrx = Number((mesh.rotation.x * r2d).toFixed(1));
+      const nry = Number((mesh.rotation.y * r2d).toFixed(1));
+      const nrz = Number((mesh.rotation.z * r2d).toFixed(1));
+
+      if (
+        Math.abs(nx - (Number(item.x) || 0)) > 0.02 ||
+        Math.abs(ny - (Number(item.y) || 0)) > 0.02 ||
+        Math.abs(nz - (Number(item.z) || 0)) > 0.02 ||
+        Math.abs(nw - (Number(item.w) || 2)) > 0.02 ||
+        Math.abs(nh - (Number(item.h) || 0.72)) > 0.02 ||
+        (!item.billboard &&
+          (Math.abs(nrx - (Number(item.rx) || 0)) > 0.5 ||
+            Math.abs(nry - (Number(item.ry) || 0)) > 0.5 ||
+            Math.abs(nrz - (Number(item.rz) || 0)) > 0.5))
+      ) {
+        item.x = nx;
+        item.y = ny;
+        item.z = nz;
+        item.w = nw;
+        item.h = nh;
+        if (!item.billboard) {
+          item.rx = nrx;
+          item.ry = nry;
+          item.rz = nrz;
+        }
+        berubah = true;
+      }
+    } else if (idx !== -1) {
+      semuaObjekKota.splice(idx, 1);
+    }
+  });
+
+  if (berubah) g3Simpan(list);
+}
+
+setInterval(g3SinkronEditMode, 120);
+(function g3AktifkanDragDanKecilkanPanelGui() {
+  let sedangDrag = null;
+  let offsetX = 0;
+  let offsetY = 0;
+  let panelKecil = false;
+
+  function cariJendelaGui() {
+    const body = typeof g3CariHost === "function" ? g3CariHost() : null;
+    if (!body) return null;
+    return body.closest("[id*='gui'], [id*='ui-editor'], [id*='ui-studio']") || body.parentElement || body;
+  }
+
+  function pasangKontrol() {
+    const win = cariJendelaGui();
+    if (!win || win.dataset.g3DragReady) return;
+    win.dataset.g3DragReady = "1";
+
+    const bar = win.firstElementChild;
+    if (!bar) return;
+    bar.style.cursor = "grab";
+    bar.style.userSelect = "none";
+    bar.style.touchAction = "none";
+
+    const btnMin = document.createElement("button");
+    btnMin.type = "button";
+    btnMin.textContent = "-";
+    btnMin.title = "Kecilkan / Buka Panel";
+    btnMin.style.cssText =
+      "width:auto;margin:0 0 0 6px;padding:1px 7px;font-size:11px;background:#334155;color:#f8fafc;cursor:pointer;";
+    btnMin.addEventListener("pointerdown", e => e.stopPropagation());
+    btnMin.onclick = () => {
+      panelKecil = !panelKecil;
+      btnMin.textContent = panelKecil ? "+" : "-";
+      Array.from(win.children).forEach(child => {
+        if (child !== bar) child.style.display = panelKecil ? "none" : "";
+      });
+    };
+    bar.appendChild(btnMin);
+
+    bar.addEventListener("pointerdown", e => {
+      if (e.target.tagName === "BUTTON" || e.target.tagName === "INPUT") return;
+      const rect = win.getBoundingClientRect();
+      win.style.position = "fixed";
+      win.style.left = rect.left + "px";
+      win.style.top = rect.top + "px";
+      win.style.right = "auto";
+      win.style.bottom = "auto";
+      win.style.transform = "none";
+      sedangDrag = win;
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+      bar.style.cursor = "grabbing";
+    });
+  }
+
+  window.addEventListener("pointermove", e => {
+    if (!sedangDrag) return;
+    const x = Math.max(0, Math.min(window.innerWidth - 60, e.clientX - offsetX));
+    const y = Math.max(0, Math.min(window.innerHeight - 36, e.clientY - offsetY));
+    sedangDrag.style.left = x + "px";
+    sedangDrag.style.top = y + "px";
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (!sedangDrag) return;
+    if (sedangDrag.firstElementChild) sedangDrag.firstElementChild.style.cursor = "grab";
+    sedangDrag = null;
+  });
+
+  setInterval(pasangKontrol, 250);
+})();
+(function g3PaksaTampil3D() {
+  if (typeof g3UpdateMesh !== "function") return;
+  const _asliUpdate = g3UpdateMesh;
+  g3UpdateMesh = function (map, key, item, anchor) {
+    _asliUpdate(map, key, item, anchor);
+    const ent = map.get(key);
+    if (!ent || !ent.mesh) return;
+    ent.mesh.visible = true;
+    ent.mesh.frustumCulled = false;
+    ent.mesh.renderOrder = 999;
+    if (ent.mesh.material) {
+      ent.mesh.material.depthTest = item.attach !== "player";
+      ent.mesh.material.side = THREE.DoubleSide;
+      ent.mesh.material.needsUpdate = true;
+    }
+  };
+})();

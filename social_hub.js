@@ -2135,3 +2135,17 @@ if (typeof socSimpanAvatarKeAkun === "function" && !socSimpanAvatarKeAkun._guard
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.21";
 })();
+(function sembunyikanChatSaatEditMode() {
+  setInterval(() => {
+    const devOn = typeof modeDev !== "undefined" && modeDev;
+    const dock = document.getElementById("soc-chat-dock");
+    const fab = document.getElementById("soc-chat-fab");
+    if (devOn) {
+      if (dock) dock.style.display = "none";
+      if (fab) fab.style.display = "none";
+    }
+  }, 100);
+
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.23";
+})();

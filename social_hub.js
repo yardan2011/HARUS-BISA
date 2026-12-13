@@ -1694,3 +1694,16 @@ if (typeof socLogoutAkun === "function" && !socLogoutAkun._tabUidHooked) {
   window.socLogoutAkun = socLogoutAkun;
   socLogoutAkun._tabUidHooked = true;
 }
+(function tampilkanVersiKecil() {
+  if (document.getElementById("soc-ver-badge")) return;
+  const el = document.createElement("div");
+  el.id = "soc-ver-badge";
+  el.textContent = "v1.15";
+  el.style.cssText = Array.of(
+    "position:fixed;left:6px;bottom:4px;z-index:5300;",
+    "font-size:9px;line-height:1;letter-spacing:0.3px;",
+    "color:rgba(226,232,240,0.55);pointer-events:none;",
+    "font-family:monospace;user-select:none;"
+  ).join("");
+  document.body.appendChild(el);
+})();

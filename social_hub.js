@@ -2149,3 +2149,71 @@ if (typeof socSimpanAvatarKeAkun === "function" && !socSimpanAvatarKeAkun._guard
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.23";
 })();
+function socAmbilTransparansiBlok() {
+  if (typeof semuaObjekKota === "undefined" || !Array.isArray(semuaObjekKota)) {
+    return [];
+  }
+  return semuaObjekKota.map(obj => {
+    const mat = obj && obj.material ? obj.material : null;
+    if (!mat) return null;
+    return {
+      opacity: mat.opacity !== undefined ? Number(mat.opacity) : 1,
+      transparent: !!mat.transparent || (mat.opacity !== undefined && mat.opacity < 1),
+      depthWrite: mat.depthWrite !== undefined ? !!mat.depthWrite : true
+    };
+  });
+}
+
+function socTerapkanTransparansiBlok(daftarMat) {
+  if (
+    !Array.isArray(daftarMat) ||
+    typeof semuaObjekKota === "undefined" ||
+    !Array.isArray(semuaObjekKota)
+  ) {
+    return;
+  }
+  semuaObjekKota.forEach((obj, i) => {
+    const info = daftarMat[i];
+    if (!info || !obj || !obj.material) return;
+    obj.material.opacity = info.opacity;
+    obj.material.transparent = info.transparent || info.opacity < 1;
+    obj.material.depthWrite = info.opacity < 1 ? false : info.depthWrite;
+    obj.material.needsUpdate = true;
+  });
+}
+
+if (typeof socBundelPlotAktif === "function" && !socBundelPlotAktif._transpHooked) {
+  const _asliBundelTransp = socBundelPlotAktif;
+  socBundelPlotAktif = function () {
+    const res = _asliBundelTransp();
+    if (!res) return res;
+    res.extra = res.extra || {};
+    res.extra._metaTransparansiBlok = JSON.stringify(socAmbilTransparansiBlok());
+    return res;
+  };
+  socBundelPlotAktif._transpHooked = true;
+}
+
+if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked) {
+  const _asliMainTransp = socMainkanPlotPub;
+  socMainkanPlotPub = function (pubId) {
+    const entri = socBaca(SOC_PUB_KEY, []).find(x => x.pubId === pubId);
+    _asliMainTransp(pubId);
+    const raw =
+      entri &&
+      entri.bundle &&
+      entri.bundle.extra &&
+      entri.bundle.extra._metaTransparansiBlok;
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      setTimeout(() => socTerapkanTransparansiBlok(parsed), 150);
+    } catch (e) {}
+  };
+  socMainkanPlotPub._transpHooked = true;
+}
+
+(function naikVersi24() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.24";
+})();

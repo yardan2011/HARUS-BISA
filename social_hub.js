@@ -2087,3 +2087,51 @@ setInterval(() => {
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.20";
 })();
+let _socSedangGantiAkunAv = false;
+
+if (typeof socDaftarAkun === "function" && !socDaftarAkun._cleanAvHooked) {
+  const _asliDaftarAv = socDaftarAkun;
+  socDaftarAkun = async function (u, p, d) {
+    _socSedangGantiAkunAv = true;
+    const res = await _asliDaftarAv(u, p, d);
+    if (res && res.ok) {
+      const uidBaru = socGetUid();
+      const fresh = socDefaultAvatar();
+      localStorage.setItem(SOC_AVATAR_PREFIX + uidBaru, JSON.stringify(fresh));
+      if (typeof socTerapkanAvatarAkun === "function") {
+        socTerapkanAvatarAkun(uidBaru);
+      }
+    }
+    _socSedangGantiAkunAv = false;
+    return res;
+  };
+  socDaftarAkun._cleanAvHooked = true;
+}
+
+if (typeof socMasukAkun === "function" && !socMasukAkun._cleanAvHooked) {
+  const _asliMasukClean = socMasukAkun;
+  socMasukAkun = async function (u, p) {
+    _socSedangGantiAkunAv = true;
+    const res = await _asliMasukClean(u, p);
+    if (res && res.ok && typeof socTerapkanAvatarAkun === "function") {
+      socTerapkanAvatarAkun(socGetUid());
+    }
+    _socSedangGantiAkunAv = false;
+    return res;
+  };
+  socMasukAkun._cleanAvHooked = true;
+}
+
+if (typeof socSimpanAvatarKeAkun === "function" && !socSimpanAvatarKeAkun._guardHooked) {
+  const _asliSimpanAv = socSimpanAvatarKeAkun;
+  socSimpanAvatarKeAkun = function (uid) {
+    if (_socSedangGantiAkunAv || !uid || uid === "usr_default") return;
+    _asliSimpanAv(uid);
+  };
+  socSimpanAvatarKeAkun._guardHooked = true;
+}
+
+(function naikVersi21() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.21";
+})();

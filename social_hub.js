@@ -1707,3 +1707,20 @@ if (typeof socLogoutAkun === "function" && !socLogoutAkun._tabUidHooked) {
   ).join("");
   document.body.appendChild(el);
 })();
+(function wajibLoginPerTabBaru() {
+  const uidTab = sessionStorage.getItem(SOC_TAB_UID_KEY);
+  if (!uidTab) {
+    if (typeof socBukaGateAuth === "function") socBukaGateAuth();
+  } else {
+    if (typeof socMuatPlotMilikAkun === "function") {
+      socMuatPlotMilikAkun(uidTab, false);
+    }
+    if (typeof socTerapkanAvatarAkun === "function") {
+      socTerapkanAvatarAkun(uidTab);
+    }
+    const gate = document.getElementById("soc-auth-gate");
+    if (gate) gate.style.display = "none";
+  }
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.16";
+})();

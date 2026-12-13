@@ -1650,3 +1650,47 @@ if (typeof socRenderChatKananTengah === "function") {
   socRenderChatKananTengah();
 }
 socPasangTombolToggleChat();
+const SOC_TAB_UID_KEY = "GTA_SANDBOX_TAB_UID";
+
+(function sinkronSesiPerTab() {
+  const awal =
+    sessionStorage.getItem(SOC_TAB_UID_KEY) ||
+    localStorage.getItem(SOC_SESSION_KEY) ||
+    localStorage.getItem(SOC_UID_KEY);
+  if (awal) sessionStorage.setItem(SOC_TAB_UID_KEY, awal);
+})();
+
+socGetUid = function () {
+  return (
+    sessionStorage.getItem(SOC_TAB_UID_KEY) ||
+    localStorage.getItem(SOC_SESSION_KEY) ||
+    localStorage.getItem(SOC_UID_KEY) ||
+    "usr_default"
+  );
+};
+
+if (typeof socMasukAkun === "function" && !socMasukAkun._tabUidHooked) {
+  const _asliMasukTab = socMasukAkun;
+  socMasukAkun = async function (u, p) {
+    const res = await _asliMasukTab(u, p);
+    if (res && res.ok) {
+      const uidBaru = localStorage.getItem(SOC_SESSION_KEY);
+      if (uidBaru) sessionStorage.setItem(SOC_TAB_UID_KEY, uidBaru);
+      if (typeof socRenderChatKananTengah === "function") {
+        socRenderChatKananTengah();
+      }
+    }
+    return res;
+  };
+  socMasukAkun._tabUidHooked = true;
+}
+
+if (typeof socLogoutAkun === "function" && !socLogoutAkun._tabUidHooked) {
+  const _asliLogoutTab = socLogoutAkun;
+  socLogoutAkun = function () {
+    sessionStorage.removeItem(SOC_TAB_UID_KEY);
+    _asliLogoutTab();
+  };
+  window.socLogoutAkun = socLogoutAkun;
+  socLogoutAkun._tabUidHooked = true;
+}

@@ -1724,3 +1724,87 @@ if (typeof socLogoutAkun === "function" && !socLogoutAkun._tabUidHooked) {
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.16";
 })();
+if (
+  typeof socForkOnlineKePribadi === "function" &&
+  !socForkOnlineKePribadi._extraHooked
+) {
+  const _asliFork = socForkOnlineKePribadi;
+  socForkOnlineKePribadi = function (pubId) {
+    const entri = socBaca(SOC_PUB_KEY, Array.of()).find(x => x.pubId === pubId);
+    _asliFork(pubId);
+    if (!entri || !entri.bundle || typeof plotAktifId === "undefined") return;
+    const ex = entri.bundle.extra || {};
+    const pid = plotAktifId;
+    if (ex.anims) localStorage.setItem("GTA_SANDBOX_ANIMS_PLOT_" + pid, ex.anims);
+    if (ex.npcs) localStorage.setItem("GTA_SANDBOX_NPCS_PLOT_" + pid, ex.npcs);
+    if (ex.gui) localStorage.setItem("GTA_SANDBOX_GUI_PLOT_" + pid, ex.gui);
+    if (ex.guiDirs) localStorage.setItem("GTA_SANDBOX_GUI_DIRS_" + pid, ex.guiDirs);
+    if (ex.tools) localStorage.setItem("GTA_SANDBOX_TOOLS_PLOT_" + pid, ex.tools);
+    if (ex.plugins) localStorage.setItem("GTA_SANDBOX_PLUGINS_PLOT_" + pid, ex.plugins);
+  };
+  socForkOnlineKePribadi._extraHooked = true;
+}
+
+(function naikVersi17() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.17";
+})();
+function socAmbilSemuaExtraPlot(pid) {
+  const out = {};
+  if (!pid) return out;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.endsWith("_" + pid)) {
+      out[k.slice(0, k.length - pid.length)] = localStorage.getItem(k);
+    }
+  }
+  return out;
+}
+
+function socTerapkanSemuaExtraPlot(pidBaru, extraMap) {
+  if (!pidBaru || !extraMap) return;
+  const petaLama = {
+    anims: "GTA_SANDBOX_ANIMS_PLOT_",
+    npcs: "GTA_SANDBOX_NPCS_PLOT_",
+    gui: "GTA_SANDBOX_GUI_PLOT_",
+    guiDirs: "GTA_SANDBOX_GUI_DIRS_",
+    tools: "GTA_SANDBOX_TOOLS_PLOT_",
+    plugins: "GTA_SANDBOX_PLUGINS_PLOT_"
+  };
+  Object.keys(extraMap).forEach(k => {
+    const val = extraMap[k];
+    if (val === null || val === undefined) return;
+    const prefix = petaLama[k] || k;
+    localStorage.setItem(prefix + pidBaru, val);
+  });
+  if (typeof muatToolPlotAktif === "function") muatToolPlotAktif();
+  if (typeof renderDaftarToolUI === "function") renderDaftarToolUI();
+}
+
+if (typeof socBundelPlotAktif === "function" && !socBundelPlotAktif._allExtraHooked) {
+  const _asliBundel = socBundelPlotAktif;
+  socBundelPlotAktif = function () {
+    const res = _asliBundel();
+    if (!res || !res.plot) return res;
+    res.extra = Object.assign({}, res.extra || {}, socAmbilSemuaExtraPlot(res.plot.id));
+    return res;
+  };
+  socBundelPlotAktif._allExtraHooked = true;
+}
+
+if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._allExtraHooked) {
+  const _asliMainExtra = socMainkanPlotPub;
+  socMainkanPlotPub = function (pubId) {
+    const entri = socBaca(SOC_PUB_KEY, Array.of()).find(x => x.pubId === pubId);
+    _asliMainExtra(pubId);
+    if (entri && entri.bundle && typeof plotAktifId !== "undefined") {
+      socTerapkanSemuaExtraPlot(plotAktifId, entri.bundle.extra);
+    }
+  };
+  socMainkanPlotPub._allExtraHooked = true;
+}
+
+(function naikVersi18() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.18";
+})();

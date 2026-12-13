@@ -1808,3 +1808,282 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._allExtraHooke
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.18";
 })();
+const _socToolBus = typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("GTA_SANDBOX_TOOL_ANIM_BUS")
+  : null;
+const _socRemoteExtra = new Map();
+
+function socAmbilToolAktifRingkas() {
+  if (typeof toolDipakaiAktif === "undefined" || !toolDipakaiAktif) return null;
+  return {
+    id: toolDipakaiAktif.id || "tool",
+    bentuk: toolDipakaiAktif.bentuk,
+    warna: toolDipakaiAktif.warna,
+    warnaGagang: toolDipakaiAktif.warnaGagang,
+    customParts: toolDipakaiAktif.customParts || Array.of()
+  };
+}
+
+function socAmbilPoseLengkapLokal() {
+  const out = {};
+  if (typeof player === "undefined" || !player.userData) return out;
+  const rig = player.userData.rigR6;
+  const limbs = rig && rig.userData && rig.userData.limbs;
+  if (!limbs) return out;
+  Object.keys(limbs).forEach(k => {
+    const desc = Object.getOwnPropertyDescriptor(limbs, k);
+    const n = desc && desc.value;
+    if (!n) return;
+    out[k] = {
+      px: n.position.x, py: n.position.y, pz: n.position.z,
+      rx: n.rotation.x, ry: n.rotation.y, rz: n.rotation.z,
+      sx: n.scale.x, sy: n.scale.y, sz: n.scale.z
+    };
+  });
+  return out;
+}
+
+if (_socToolBus) {
+  _socToolBus.onmessage = ev => {
+    const d = ev.data;
+    if (!d || d.tabId === _socTabId) return;
+    if ((d.roomId || "lobby") !== socGetRoomIdAktif()) {
+      _socRemoteExtra.delete(d.tabId);
+      return;
+    }
+    _socRemoteExtra.set(d.tabId, {
+      tool: d.tool || null,
+      pose: d.pose || {},
+      lastMs: performance.now()
+    });
+  };
+}
+
+setInterval(() => {
+  if (!_socToolBus || typeof player === "undefined") return;
+  _socToolBus.postMessage({
+    tabId: _socTabId,
+    roomId: socGetRoomIdAktif(),
+    tool: socAmbilToolAktifRingkas(),
+    pose: socAmbilPoseLengkapLokal()
+  });
+}, 90);
+
+(function loopToolDanAnimRemote() {
+  requestAnimationFrame(loopToolDanAnimRemote);
+  const now = performance.now();
+  _socRemoteAvatars.forEach((entri, tabId) => {
+    const ext = _socRemoteExtra.get(tabId);
+    if (!ext || now - ext.lastMs > 4000) return;
+
+    const limbs = entri.rig && entri.rig.userData && entri.rig.userData.limbs;
+    if (limbs && ext.pose) {
+      Object.keys(ext.pose).forEach(k => {
+        const desc = Object.getOwnPropertyDescriptor(limbs, k);
+        const node = desc && desc.value;
+        const src = Object.getOwnPropertyDescriptor(ext.pose, k);
+        const p = src && src.value;
+        if (!node || !p) return;
+        node.position.set(p.px, p.py, p.pz);
+        node.rotation.set(p.rx, p.ry, p.rz);
+        node.scale.set(p.sx, p.sy, p.sz);
+      });
+    }
+
+    const toolIdBaru = ext.tool ? ext.tool.id : "";
+    if (
+      ext.tool &&
+      toolIdBaru !== entri._toolId &&
+      typeof bangunMeshTool3D === "function"
+    ) {
+      if (entri._toolMesh) entri.rig.remove(entri._toolMesh);
+      const meshTool = bangunMeshTool3D(ext.tool);
+      meshTool.position.set(0.68, 0.15, -0.42);
+      meshTool.rotation.x = -0.35;
+      entri.rig.add(meshTool);
+      entri._toolMesh = meshTool;
+      entri._toolId = toolIdBaru;
+    } else if (!ext.tool && entri._toolMesh) {
+      entri.rig.remove(entri._toolMesh);
+      entri._toolMesh = null;
+      entri._toolId = "";
+    }
+  });
+})();
+
+(function naikVersi19() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.19";
+})();
+const _socFxBus = typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("GTA_SANDBOX_FX_SYNC_BUS")
+  : null;
+const _socRemoteFxMap = new Map();
+
+function socPindaiEfekToolLokal() {
+  const lights = Array.of();
+  const extras = Array.of();
+  if (typeof player === "undefined") return { lights, extras };
+  const rig = player.userData && player.userData.rigR6;
+  const intiSet = new Set();
+  if (rig) {
+    intiSet.add(rig);
+    const limbs = rig.userData && rig.userData.limbs;
+    if (limbs) {
+      Object.keys(limbs).forEach(k => {
+        const d = Object.getOwnPropertyDescriptor(limbs, k);
+        if (d && d.value) {
+          d.value.traverse(n => intiSet.add(n));
+        }
+      });
+    }
+  }
+
+  const wp = new THREE.Vector3();
+  const wq = new THREE.Quaternion();
+  const invPlayer = player.matrixWorld.clone().invert();
+  const relMat = new THREE.Matrix4();
+  const relPos = new THREE.Vector3();
+  const relQuat = new THREE.Quaternion();
+  const relScale = new THREE.Vector3();
+
+  player.updateMatrixWorld(true);
+  player.traverse(obj => {
+    if (obj === player || !obj.visible) return;
+    if (obj.isPointLight || obj.isSpotLight) {
+      relMat.multiplyMatrices(invPlayer, obj.matrixWorld);
+      relMat.decompose(relPos, relQuat, relScale);
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(relQuat);
+      lights.push({
+        tipe: obj.isSpotLight ? "spot" : "point",
+        color: obj.color.getHex(),
+        intensity: obj.intensity,
+        distance: obj.distance || 18,
+        angle: obj.angle || 0.55,
+        penumbra: obj.penumbra || 0.35,
+        px: Number(relPos.x.toFixed(3)),
+        py: Number(relPos.y.toFixed(3)),
+        pz: Number(relPos.z.toFixed(3)),
+        dx: Number(dir.x.toFixed(3)),
+        dy: Number(dir.y.toFixed(3)),
+        dz: Number(dir.z.toFixed(3))
+      });
+    } else if (
+      obj.isMesh &&
+      !intiSet.has(obj) &&
+      obj.geometry &&
+      obj.material &&
+      extras.length < 24
+    ) {
+      obj.getWorldPosition(wp);
+      obj.getWorldQuaternion(wq);
+      relMat.multiplyMatrices(invPlayer, obj.matrixWorld);
+      relMat.decompose(relPos, relQuat, relScale);
+      extras.push({
+        color: obj.material.color ? obj.material.color.getHex() : 0xfef08a,
+        opacity: obj.material.opacity !== undefined ? obj.material.opacity : 1,
+        transparent: !!obj.material.transparent,
+        emissive: obj.material.emissive ? obj.material.emissive.getHex() : 0,
+        px: Number(relPos.x.toFixed(3)),
+        py: Number(relPos.y.toFixed(3)),
+        pz: Number(relPos.z.toFixed(3)),
+        qx: Number(relQuat.x.toFixed(3)),
+        qy: Number(relQuat.y.toFixed(3)),
+        qz: Number(relQuat.z.toFixed(3)),
+        qw: Number(relQuat.w.toFixed(3)),
+        sx: Number(relScale.x.toFixed(3)),
+        sy: Number(relScale.y.toFixed(3)),
+        sz: Number(relScale.z.toFixed(3))
+      });
+    }
+  });
+  return { lights, extras };
+}
+
+if (_socFxBus) {
+  _socFxBus.onmessage = ev => {
+    const d = ev.data;
+    if (!d || d.tabId === _socTabId) return;
+    if ((d.roomId || "lobby") !== socGetRoomIdAktif()) {
+      _socRemoteFxMap.delete(d.tabId);
+      return;
+    }
+    _socRemoteFxMap.set(d.tabId, {
+      lights: d.lights || Array.of(),
+      extras: d.extras || Array.of(),
+      lastMs: performance.now()
+    });
+  };
+}
+
+setInterval(() => {
+  if (!_socFxBus || typeof player === "undefined") return;
+  const snap = socPindaiEfekToolLokal();
+  _socFxBus.postMessage({
+    tabId: _socTabId,
+    roomId: socGetRoomIdAktif(),
+    lights: snap.lights,
+    extras: snap.extras
+  });
+}, 90);
+
+(function loopEfekRemote() {
+  requestAnimationFrame(loopEfekRemote);
+  const now = performance.now();
+  _socRemoteAvatars.forEach((entri, tabId) => {
+    const fx = _socRemoteFxMap.get(tabId);
+    if (!entri._fxGroup) {
+      entri._fxGroup = new THREE.Group();
+      entri.rig.add(entri._fxGroup);
+    }
+    const grp = entri._fxGroup;
+    while (grp.children.length > 0) {
+      grp.remove(grp.children.at(0));
+    }
+    if (!fx || now - fx.lastMs > 4000) return;
+
+    fx.lights.forEach(lt => {
+      if (lt.tipe === "spot") {
+        const sp = new THREE.SpotLight(
+          lt.color,
+          lt.intensity,
+          lt.distance,
+          lt.angle,
+          lt.penumbra
+        );
+        sp.position.set(lt.px, lt.py, lt.pz);
+        sp.target.position.set(
+          lt.px + lt.dx * 8,
+          lt.py + lt.dy * 8,
+          lt.pz + lt.dz * 8
+        );
+        grp.add(sp);
+        grp.add(sp.target);
+      } else {
+        const pt = new THREE.PointLight(lt.color, lt.intensity, lt.distance);
+        pt.position.set(lt.px, lt.py, lt.pz);
+        grp.add(pt);
+      }
+    });
+
+    fx.extras.forEach(ex => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.25, 0.25, 0.25),
+        new THREE.MeshBasicMaterial({
+          color: ex.color,
+          transparent: ex.transparent || ex.opacity < 1,
+          opacity: ex.opacity
+        })
+      );
+      m.position.set(ex.px, ex.py, ex.pz);
+      m.quaternion.set(ex.qx, ex.qy, ex.qz, ex.qw);
+      m.scale.set(ex.sx, ex.sy, ex.sz);
+      grp.add(m);
+    });
+  });
+})();
+
+(function naikVersi20() {
+  const badge = document.getElementById("soc-ver-badge");
+  if (badge) badge.textContent = "v1.20";
+})();

@@ -1482,3 +1482,171 @@ if (typeof socPublishPlotAktif === "function" && !socPublishPlotAktif._sigHooked
   };
   socPublishPlotAktif._sigHooked = true;
 }
+const SOC_AVATAR_PREFIX = "GTA_SANDBOX_AVATAR_USER_";
+let _socLastAvUid = null;
+let _socLastAvJson = "";
+
+function socDefaultAvatar() {
+  return {
+    preset: "r6",
+    kulit: "#facc15",
+    baju: "#0284c7",
+    celana: "#1e293b",
+    topi: "none",
+    kacamata: "none",
+    punggung: "none"
+  };
+}
+
+function socSimpanAvatarKeAkun(uid) {
+  if (!uid || typeof configAvatarPemain === "undefined" || !configAvatarPemain) {
+    return;
+  }
+  const salinan = JSON.parse(JSON.stringify(configAvatarPemain));
+  localStorage.setItem(SOC_AVATAR_PREFIX + uid, JSON.stringify(salinan));
+  if (typeof STORAGE_AVATAR_KEY !== "undefined") {
+    localStorage.setItem(STORAGE_AVATAR_KEY, JSON.stringify(salinan));
+  }
+  const map = socBaca(SOC_PROFILES_KEY, {});
+  if (map[uid]) {
+    map[uid].avatar = salinan;
+    socTulis(SOC_PROFILES_KEY, map);
+  }
+}
+
+function socTerapkanAvatarAkun(uid) {
+  const targetUid = uid || socGetUid();
+  if (_socLastAvUid && _socLastAvUid !== targetUid) {
+    socSimpanAvatarKeAkun(_socLastAvUid);
+  }
+  _socLastAvUid = targetUid;
+
+  const tersimpan = socBaca(SOC_AVATAR_PREFIX + targetUid, null);
+  const finalAv = tersimpan || socDefaultAvatar();
+  if (!tersimpan) {
+    localStorage.setItem(
+      SOC_AVATAR_PREFIX + targetUid,
+      JSON.stringify(finalAv)
+    );
+  }
+
+  if (typeof configAvatarPemain !== "undefined" && configAvatarPemain) {
+    Object.keys(configAvatarPemain).forEach(k => {
+      delete configAvatarPemain[k];
+    });
+    Object.assign(configAvatarPemain, finalAv);
+  }
+  if (typeof STORAGE_AVATAR_KEY !== "undefined") {
+    localStorage.setItem(STORAGE_AVATAR_KEY, JSON.stringify(finalAv));
+  }
+  if (typeof terapkanAvatarKePlayer === "function") {
+    terapkanAvatarKePlayer();
+  } else if (
+    typeof player !== "undefined" &&
+    typeof bangunRigR6 === "function"
+  ) {
+    if (player.userData && player.userData.rigR6) {
+      player.remove(player.userData.rigR6);
+    }
+    const rigBaru = bangunRigR6(finalAv);
+    player.add(rigBaru);
+    if (player.userData) player.userData.rigR6 = rigBaru;
+  }
+  _socLastAvJson = JSON.stringify(finalAv);
+}
+
+if (typeof socLogoutAkun === "function" && !socLogoutAkun._avatarHooked) {
+  const _asliLogoutAv = socLogoutAkun;
+  socLogoutAkun = function () {
+    socSimpanAvatarKeAkun(socGetUid());
+    _socLastAvUid = null;
+    _asliLogoutAv();
+  };
+  window.socLogoutAkun = socLogoutAkun;
+  socLogoutAkun._avatarHooked = true;
+}
+
+if (typeof socMasukAkun === "function" && !socMasukAkun._avatarHooked) {
+  const _asliMasukAv = socMasukAkun;
+  socMasukAkun = async function (u, p) {
+    const res = await _asliMasukAv(u, p);
+    if (res && res.ok) socTerapkanAvatarAkun(socGetUid());
+    return res;
+  };
+  socMasukAkun._avatarHooked = true;
+}
+
+setInterval(() => {
+  if (typeof configAvatarPemain === "undefined" || !configAvatarPemain) return;
+  const uid = socGetUid();
+  if (!uid) return;
+  const nowJson = JSON.stringify(configAvatarPemain);
+  if (nowJson !== _socLastAvJson) {
+    _socLastAvJson = nowJson;
+    socSimpanAvatarKeAkun(uid);
+  }
+}, 450);
+
+if (localStorage.getItem(SOC_SESSION_KEY)) {
+  socTerapkanAvatarAkun(localStorage.getItem(SOC_SESSION_KEY));
+}
+let _socChatPaksaBuka = false;
+
+socSedangDiLuarPlot = function () {
+  if (_socChatPaksaBuka) return false;
+  const gate = document.getElementById("soc-auth-gate");
+  if (gate && getComputedStyle(gate).display !== "none") return true;
+  const win = document.getElementById("plot-window");
+  if (win && win.offsetParent !== null) return true;
+  return false;
+};
+
+function socPasangTombolToggleChat() {
+  let btn = document.getElementById("soc-chat-fab");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "soc-chat-fab";
+    btn.type = "button";
+    btn.textContent = "CHAT";
+    btn.style.cssText = Array.of(
+      "position:fixed;right:12px;top:50%;transform:translateY(-50%);",
+      "z-index:5401;width:auto;margin:0;padding:8px 11px;",
+      "border-radius:999px;border:1px solid #38bdf8;",
+      "background:linear-gradient(135deg,#0284c7,#4f46e5);",
+      "color:#fff;font-weight:800;font-size:11px;cursor:pointer;",
+      "box-shadow:0 8px 22px rgba(0,0,0,0.55);"
+    ).join("");
+    btn.onclick = () => {
+      _socChatPaksaBuka = true;
+      _socChatMini = false;
+      if (typeof socRenderChatKananTengah === "function") {
+        socRenderChatKananTengah();
+      }
+      const dock = document.getElementById("soc-chat-dock");
+      if (dock) dock.style.display = "block";
+    };
+    document.body.appendChild(btn);
+  }
+
+  const dock = document.getElementById("soc-chat-dock");
+  const dockTampil = !!dock && getComputedStyle(dock).display !== "none";
+  btn.style.display = dockTampil ? "none" : "block";
+}
+
+setInterval(() => {
+  if (typeof socRenderChatKananTengah === "function") {
+    const devOn = typeof modeDev !== "undefined" && modeDev;
+    if (!devOn && !socSedangDiLuarPlot()) {
+      const dock = document.getElementById("soc-chat-dock");
+      if (!dock || getComputedStyle(dock).display === "none") {
+        socRenderChatKananTengah();
+      }
+    }
+  }
+  socPasangTombolToggleChat();
+}, 300);
+
+if (typeof socRenderChatKananTengah === "function") {
+  socRenderChatKananTengah();
+}
+socPasangTombolToggleChat();

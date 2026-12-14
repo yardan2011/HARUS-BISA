@@ -2405,3 +2405,109 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
     dragEl = null;
   }, true);
 })();
+// =========================================================
+// PATCH FINAL V4: GESER CHAT ROOM DARI MANA SAJA (TEMPEL PALING BAWAH)
+// =========================================================
+(function fixDragChatTotalV4() {
+  let dragEl = null;
+  let sx = 0, sy = 0, ol = 0, ot = 0, digeser = false;
+  window._savedChatDockPos = window._savedChatDockPos || null;
+  window._savedChatFabPos = window._savedChatFabPos || null;
+
+  setInterval(() => {
+    const fab = document.getElementById("soc-chat-fab");
+    if (fab) {
+      fab.style.setProperty("touch-action", "none", "important");
+      fab.style.setProperty("cursor", "grab", "important");
+      if (window._savedChatFabPos && dragEl !== fab) {
+        fab.style.setProperty("right", "auto", "important");
+        fab.style.setProperty("transform", "none", "important");
+        fab.style.setProperty("left", window._savedChatFabPos.x + "px", "important");
+        fab.style.setProperty("top", window._savedChatFabPos.y + "px", "important");
+      }
+    }
+
+    const dock = document.getElementById("soc-chat-dock");
+    if (dock) {
+      dock.style.setProperty("touch-action", "none", "important");
+      dock.style.setProperty("cursor", "grab", "important");
+      if (window._savedChatDockPos && dragEl !== dock) {
+        dock.style.setProperty("right", "auto", "important");
+        dock.style.setProperty("bottom", "auto", "important");
+        dock.style.setProperty("transform", "none", "important");
+        dock.style.setProperty("left", window._savedChatDockPos.x + "px", "important");
+        dock.style.setProperty("top", window._savedChatDockPos.y + "px", "important");
+      }
+    }
+  }, 100);
+
+  const mulaiDrag = (clientX, clientY, targetObj) => {
+    const r = targetObj.getBoundingClientRect();
+    targetObj.style.setProperty("right", "auto", "important");
+    targetObj.style.setProperty("bottom", "auto", "important");
+    targetObj.style.setProperty("transform", "none", "important");
+    targetObj.style.setProperty("left", r.left + "px", "important");
+    targetObj.style.setProperty("top", r.top + "px", "important");
+
+    dragEl = targetObj;
+    sx = clientX;
+    sy = clientY;
+    ol = r.left;
+    ot = r.top;
+    digeser = false;
+  };
+
+  const geserDrag = (clientX, clientY) => {
+    if (!dragEl) return;
+    const dx = clientX - sx;
+    const dy = clientY - sy;
+    if (Math.hypot(dx, dy) > 4) digeser = true;
+
+    const maxX = Math.max(10, window.innerWidth - dragEl.offsetWidth - 4);
+    const maxY = Math.max(10, window.innerHeight - dragEl.offsetHeight - 4);
+    const nx = Math.max(4, Math.min(maxX, ol + dx));
+    const ny = Math.max(4, Math.min(maxY, ot + dy));
+
+    dragEl.style.setProperty("left", nx + "px", "important");
+    dragEl.style.setProperty("top", ny + "px", "important");
+
+    if (dragEl.id === "soc-chat-dock") window._savedChatDockPos = { x: nx, y: ny };
+    if (dragEl.id === "soc-chat-fab") window._savedChatFabPos = { x: nx, y: ny };
+  };
+
+  window.addEventListener("mousedown", e => {
+    if (e.target.tagName === "INPUT" || (e.target.tagName === "BUTTON" && e.target.id !== "soc-chat-fab")) return;
+    const target = e.target.closest("#soc-chat-fab") || e.target.closest("#soc-chat-dock");
+    if (!target) return;
+    e.stopPropagation();
+    mulaiDrag(e.clientX, e.clientY, target);
+  }, true);
+
+  window.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1) return;
+    if (e.target.tagName === "INPUT" || (e.target.tagName === "BUTTON" && e.target.id !== "soc-chat-fab")) return;
+    const target = e.target.closest("#soc-chat-fab") || e.target.closest("#soc-chat-dock");
+    if (!target) return;
+    e.stopPropagation();
+    mulaiDrag(e.touches[0].clientX, e.touches[0].clientY, target);
+  }, { capture: true, passive: true });
+
+  window.addEventListener("mousemove", e => geserDrag(e.clientX, e.clientY), true);
+  window.addEventListener("touchmove", e => {
+    if (dragEl && e.touches.length === 1) {
+      e.preventDefault();
+      geserDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { capture: true, passive: false });
+
+  window.addEventListener("mouseup", () => { dragEl = null; }, true);
+  window.addEventListener("touchend", () => { dragEl = null; }, true);
+
+  window.addEventListener("click", e => {
+    if (digeser && e.target.closest("#soc-chat-fab")) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      digeser = false;
+    }
+  }, true);
+})();

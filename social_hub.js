@@ -2327,49 +2327,64 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
   }
 })();
 // =========================================================
-// PATCH DRAG TOMBOL CHAT & CHAT DOCK (TEMPEL PALING BAWAH)
+// FIX DRAG TOMBOL CHAT & CHAT ROOM (ANTI-RESET INNERHTML)
 // =========================================================
-(function fixDragChatPalingBawah() {
+(function fixDragChatDelegated() {
   let dragEl = null;
   let sx = 0, sy = 0, ol = 0, ot = 0, digeser = false;
 
-  function pasangV3(el, handle, isBtn) {
-    if (!el || !handle || el.dataset.dragFixV3 === "1") return;
-    el.dataset.dragFixV3 = "1";
-    handle.style.setProperty("touch-action", "none", "important");
-    handle.style.setProperty("cursor", "grab", "important");
-
-    handle.addEventListener("pointerdown", e => {
-      if (!isBtn && (e.target.tagName === "BUTTON" || e.target.tagName === "INPUT")) return;
-      e.stopPropagation();
-      if (handle.setPointerCapture) {
-        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("right", "auto", "important");
-      el.style.bottom = "auto";
-      el.style.setProperty("transform", "none", "important");
-      el.style.setProperty("left", r.left + "px", "important");
-      el.style.setProperty("top", r.top + "px", "important");
-
-      dragEl = el;
-      sx = e.clientX;
-      sy = e.clientY;
-      ol = r.left;
-      ot = r.top;
-      digeser = false;
-    }, true);
-
-    if (isBtn) {
-      el.addEventListener("click", e => {
-        if (digeser) {
-          e.stopImmediatePropagation();
-          e.preventDefault();
-          digeser = false;
-        }
-      }, true);
+  setInterval(() => {
+    const fab = document.getElementById("soc-chat-fab");
+    if (fab) {
+      fab.style.setProperty("touch-action", "none", "important");
+      fab.style.setProperty("cursor", "grab", "important");
     }
-  }
+    const dock = document.getElementById("soc-chat-dock");
+    if (dock && dock.firstElementChild) {
+      dock.firstElementChild.style.setProperty("touch-action", "none", "important");
+      dock.firstElementChild.style.setProperty("cursor", "grab", "important");
+    }
+  }, 200);
+
+  window.addEventListener("pointerdown", e => {
+    if (e.target.tagName === "BUTTON" && e.target.id !== "soc-chat-fab") return;
+    if (e.target.tagName === "INPUT") return;
+
+    const fab = e.target.closest("#soc-chat-fab");
+    const dock = e.target.closest("#soc-chat-dock");
+
+    let target = null;
+    if (fab) {
+      target = fab;
+    } else if (dock && dock.firstElementChild && dock.firstElementChild.contains(e.target)) {
+      target = dock;
+    }
+
+    if (!target) return;
+
+    e.stopPropagation();
+    const r = target.getBoundingClientRect();
+    target.style.setProperty("right", "auto", "important");
+    target.style.setProperty("bottom", "auto", "important");
+    target.style.setProperty("transform", "none", "important");
+    target.style.setProperty("left", r.left + "px", "important");
+    target.style.setProperty("top", r.top + "px", "important");
+
+    dragEl = target;
+    sx = e.clientX;
+    sy = e.clientY;
+    ol = r.left;
+    ot = r.top;
+    digeser = false;
+  }, true);
+
+  window.addEventListener("click", e => {
+    if (digeser && e.target.closest("#soc-chat-fab")) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      digeser = false;
+    }
+  }, true);
 
   window.addEventListener("pointermove", e => {
     if (!dragEl) return;
@@ -2386,12 +2401,7 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
     dragEl.style.setProperty("top", ny + "px", "important");
   }, true);
 
-  window.addEventListener("pointerup", () => { dragEl = null; }, true);
-
-  setInterval(() => {
-    const fab = document.getElementById("soc-chat-fab");
-    if (fab) pasangV3(fab, fab, true);
-    const dock = document.getElementById("soc-chat-dock");
-    if (dock && dock.firstElementChild) pasangV3(dock, dock.firstElementChild, false);
-  }, 250);
+  window.addEventListener("pointerup", () => {
+    dragEl = null;
+  }, true);
 })();

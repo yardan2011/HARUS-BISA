@@ -845,16 +845,19 @@ function initPluginStudio() {
 
 initPluginStudio();
 // =========================================================
-// AUTO-RUN SEMUA PLUGIN YANG BERSTATUS "ON" SAAT START & LOAD PLOT
+// AUTO-RUN PLUGIN YANG STATUSNYA "ON" (ANTI-TERTIMPA HOOK)
 // =========================================================
 let _plgAutoRanPid = null;
 
-function jalankanSemuaPluginAktifOtomatis(paksa = false) {
+setInterval(() => {
   const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
-  if (!pid || !Array.isArray(daftarPluginLokal) || !daftarPluginLokal.length) return;
-  if (!paksa && _plgAutoRanPid === pid) return;
+  if (!pid || pid === _plgAutoRanPid) return;
+
+  // Muat daftar plugin milik plot yang baru dibuka
+  muatSemuaPlugin(pid);
   _plgAutoRanPid = pid;
 
+  // Jalankan semua plugin yang berstatus ON (aktif !== false)
   daftarPluginLokal.forEach(plg => {
     if (!plg || plg.aktif === false || !plg.script || !plg.script.trim()) return;
     try {
@@ -878,38 +881,25 @@ function jalankanSemuaPluginAktifOtomatis(paksa = false) {
     }
   });
 
-  // Sembunyikan popup editor plugin (Lighting/Texture/Seat) saat pemain sedang mode bermain
+  // Sembunyikan popup editor plugin jika tidak sedang di Edit Mode
   const devOn = typeof modeDev !== "undefined" && modeDev;
   if (!devOn) {
-    ["lgt-studio-win", "tex-studio-win", "seat-studio-win"].forEach(winId => {
-      const w = document.getElementById(winId);
+    ["lgt-studio-win", "tex-studio-win", "seat-studio-win"].forEach(id => {
+      const w = document.getElementById(id);
       if (w) w.style.display = "none";
     });
   }
-}
+}, 250);
 
-// 1. Jalankan otomatis saat memilih / masuk / join plot
-if (typeof pilihDanMuatPlot === "function" && !pilihDanMuatPlot._plgAutoHooked) {
-  const _asliPilihPlg = pilihDanMuatPlot;
-  pilihDanMuatPlot = function (id) {
-    _asliPilihPlg(id);
-    setTimeout(() => jalankanSemuaPluginAktifOtomatis(true), 150);
-  };
-  pilihDanMuatPlot._plgAutoHooked = true;
-}
-
-// 2. Munculkan kembali panel UI plugin saat masuk Edit Mode (E)
+// Tampilkan/sembunyikan panel UI plugin mengikuti Edit Mode (E)
 window.addEventListener("keydown", e => {
   if (e.code === "KeyE") {
     setTimeout(() => {
       const devOn = typeof modeDev !== "undefined" && modeDev;
-      ["lgt-studio-win", "tex-studio-win", "seat-studio-win"].forEach(winId => {
-        const w = document.getElementById(winId);
+      ["lgt-studio-win", "tex-studio-win", "seat-studio-win"].forEach(id => {
+        const w = document.getElementById(id);
         if (w) w.style.display = devOn ? "block" : "none";
       });
-    }, 50);
+    }, 60);
   }
 });
-
-// 3. Jalankan segera jika plot sudah aktif saat halaman baru dibuka
-setTimeout(() => jalankanSemuaPluginAktifOtomatis(false), 300);

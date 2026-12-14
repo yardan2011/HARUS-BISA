@@ -2326,3 +2326,72 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
     socMasukAkun._gateAfterLoginHooked = true;
   }
 })();
+// =========================================================
+// PATCH DRAG TOMBOL CHAT & CHAT DOCK (TEMPEL PALING BAWAH)
+// =========================================================
+(function fixDragChatPalingBawah() {
+  let dragEl = null;
+  let sx = 0, sy = 0, ol = 0, ot = 0, digeser = false;
+
+  function pasangV3(el, handle, isBtn) {
+    if (!el || !handle || el.dataset.dragFixV3 === "1") return;
+    el.dataset.dragFixV3 = "1";
+    handle.style.setProperty("touch-action", "none", "important");
+    handle.style.setProperty("cursor", "grab", "important");
+
+    handle.addEventListener("pointerdown", e => {
+      if (!isBtn && (e.target.tagName === "BUTTON" || e.target.tagName === "INPUT")) return;
+      e.stopPropagation();
+      if (handle.setPointerCapture) {
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("right", "auto", "important");
+      el.style.bottom = "auto";
+      el.style.setProperty("transform", "none", "important");
+      el.style.setProperty("left", r.left + "px", "important");
+      el.style.setProperty("top", r.top + "px", "important");
+
+      dragEl = el;
+      sx = e.clientX;
+      sy = e.clientY;
+      ol = r.left;
+      ot = r.top;
+      digeser = false;
+    }, true);
+
+    if (isBtn) {
+      el.addEventListener("click", e => {
+        if (digeser) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          digeser = false;
+        }
+      }, true);
+    }
+  }
+
+  window.addEventListener("pointermove", e => {
+    if (!dragEl) return;
+    const dx = e.clientX - sx;
+    const dy = e.clientY - sy;
+    if (Math.hypot(dx, dy) > 4) digeser = true;
+
+    const maxX = window.innerWidth - dragEl.offsetWidth - 4;
+    const maxY = window.innerHeight - dragEl.offsetHeight - 4;
+    const nx = Math.max(4, Math.min(maxX, ol + dx));
+    const ny = Math.max(4, Math.min(maxY, ot + dy));
+
+    dragEl.style.setProperty("left", nx + "px", "important");
+    dragEl.style.setProperty("top", ny + "px", "important");
+  }, true);
+
+  window.addEventListener("pointerup", () => { dragEl = null; }, true);
+
+  setInterval(() => {
+    const fab = document.getElementById("soc-chat-fab");
+    if (fab) pasangV3(fab, fab, true);
+    const dock = document.getElementById("soc-chat-dock");
+    if (dock && dock.firstElementChild) pasangV3(dock, dock.firstElementChild, false);
+  }, 250);
+})();

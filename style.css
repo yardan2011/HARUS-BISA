@@ -241,3 +241,108 @@ hr { border: none; border-top: 1px solid rgba(148, 163, 184, 0.2); margin: 8px 0
   max-width: 82px;
   margin-top: 6px;
 }
+/* =========================================================
+   MOBILE RESPONSIVE HUD, D-PAD & MODAL OPTIMIZATION (HP/TAB)
+   ========================================================= */
+@media (max-width: 900px), (pointer: coarse) {
+  /* 1. Perkecil HUD Kiri Atas agar tidak menutupi layar */
+  #hud {
+    top: 8px !important;
+    left: 8px !important;
+    width: 235px !important;
+    max-width: 62vw !important;
+    font-size: 0.72em !important;
+    border-radius: 10px !important;
+  }
+  #hud .panel-header { padding: 5px 8px !important; font-size: 0.85em !important; }
+  #hud .panel-body { padding: 6px !important; gap: 4px !important; }
+  #hud .panel-body button { padding: 4px 5px !important; font-size: 0.74em !important; }
+
+  /* 2. Rapikan Panel Edit Mode agar muat di layar HP tanpa keluar batas */
+  #box-generator {
+    top: 155px !important;
+    left: 8px !important;
+    width: 195px !important;
+    max-height: 54vh !important;
+    font-size: 0.75em !important;
+  }
+  #box-kamera {
+    top: 8px !important;
+    right: 8px !important;
+    width: 165px !important;
+    font-size: 0.74em !important;
+  }
+  #box-outliner {
+    top: 165px !important;
+    right: 8px !important;
+    width: 165px !important;
+    max-height: 46vh !important;
+    font-size: 0.74em !important;
+  }
+
+  /* 3. Perkecil & Tata Ulang D-Pad Kiri Bawah */
+  #mob-dpad {
+    bottom: 68px !important;
+    left: 12px !important;
+    grid-template-columns: repeat(3, 40px) !important;
+    grid-template-rows: repeat(2, 40px) !important;
+    gap: 4px !important;
+  }
+
+  /* 4. Tata Tombol Aksi Kanan Bawah (Lompat, Edit E, Plot P, F, C) */
+  #mob-actions {
+    bottom: 68px !important;
+    right: 12px !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, auto) !important;
+    gap: 5px !important;
+  }
+  .mob-btn {
+    padding: 7px 9px !important;
+    font-size: 0.76em !important;
+    border-radius: 8px !important;
+  }
+
+  /* 5. Perkecil Backpack Hotbar di Paling Bawah Layar */
+  #tm-backpack-bar, #backpack-hotbar {
+    bottom: 6px !important;
+    padding: 4px !important;
+    gap: 4px !important;
+    max-width: 96vw !important;
+    overflow-x: auto !important;
+  }
+  #tm-backpack-bar button, .hotbar-slot {
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 42px !important;
+    font-size: 0.64em !important;
+  }
+
+  /* 6. Batasi Lebar Semua Jendela Plugin & Modal agar muat di HP */
+  #plot-window, #shop-window,
+  #lgt-studio-win, #tex-studio-win, #seat-studio-win,
+  #gf-studio-win, #txt3d-studio-win, #autoscale-studio-win,
+  #datastore-studio-win, #atmos-studio-win, #combat-studio-win,
+  #opt-x80-win, #plugin-studio-modal, #avatar-modal, #npc-modal {
+    width: 92vw !important;
+    max-width: 92vw !important;
+    left: 4vw !important;
+    right: auto !important;
+    max-height: 76vh !important;
+    font-size: 11px !important;
+  }
+
+  /* 7. Perkecil Chat Dock Kanan agar tidak tabrakan dengan tombol aksi */
+  #soc-chat-dock {
+    top: 38% !important;
+    right: 8px !important;
+    width: 210px !important;
+    font-size: 11px !important;
+  }
+  #soc-chat-fab {
+    top: 38% !important;
+    right: 8px !important;
+    padding: 6px 9px !important;
+    font-size: 10px !important;
+  }
+}

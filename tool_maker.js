@@ -816,3 +816,21 @@ function initToolMakerPro() {
 }
 
 initToolMakerPro();
+// =========================================================
+// FIX ISOLASI BACKPACK PER-PLOT (ANTI-BOCOR KE PLOT LAIN)
+// =========================================================
+if (typeof pilihDanMuatPlot === "function" && !pilihDanMuatPlot._tmIsoHooked) {
+  const _asliPilihTm = pilihDanMuatPlot;
+  pilihDanMuatPlot = function (id) {
+    // 1. Kosongkan dulu tas & senjata di tangan sebelum pindah plot
+    if (typeof lepasToolDiTangan === "function") lepasToolDiTangan();
+    daftarCustomTools = [];
+    _asliPilihTm(id);
+    // 2. Muat ulang khusus tas milik plot yang baru dipilih
+    muatToolsUntukPlot(id);
+  };
+  pilihDanMuatPlot._tmIsoHooked = true;
+}
+
+// Hapus juga sisa penyimpanan "default" agar tidak ikut terbawa
+localStorage.removeItem("GTA_SANDBOX_TOOLS_PLOT_default");

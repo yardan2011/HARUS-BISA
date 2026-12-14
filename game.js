@@ -246,3 +246,42 @@ renderer.domElement.addEventListener("touchmove", (e) => {
 renderer.domElement.addEventListener("touchend", () => {
   if (modeDev) window.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
 }, { passive: true });
+// =========================================================
+// TOMBOL AKSES CEPAT MOBILE (EDIT MODE, PLOT, KAMERA, F)
+// =========================================================
+(function pasangTombolPintasanMobile() {
+  const actBox = document.getElementById("mob-actions");
+  if (!actBox || document.getElementById("mob-btn-edit")) return;
+
+  const buatBtnMobile = (id, label, warna, aksiFn) => {
+    const b = document.createElement("button");
+    b.id = id;
+    b.type = "button";
+    b.className = "mob-btn";
+    b.textContent = label;
+    b.style.cssText = `background:${warna} !important;color:#fff !important;font-weight:800;`;
+    b.addEventListener("touchstart", e => { e.preventDefault(); e.stopPropagation(); aksiFn(); }, { passive: false });
+    b.addEventListener("click", e => { e.stopPropagation(); aksiFn(); });
+    actBox.appendChild(b);
+  };
+
+  // Tombol Masuk/Keluar Edit Mode (E)
+  buatBtnMobile("mob-btn-edit", "Build (E)", "#0284c7", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+  });
+
+  // Tombol Buka Menu Plot (P)
+  buatBtnMobile("mob-btn-plot", "Plot (P)", "#7e22ce", () => {
+    if (typeof toggleMenuPlot === "function") toggleMenuPlot();
+  });
+
+  // Tombol Ganti Kamera 1st/3rd Person (C)
+  buatBtnMobile("mob-btn-cam", "Cam (C)", "#0f766e", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC" }));
+  });
+
+  // Tombol Interaksi / Masuk Mobil / Berdiri (F)
+  buatBtnMobile("mob-btn-use", "Aksi (F)", "#d97706", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
+  });
+})();

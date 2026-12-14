@@ -285,3 +285,56 @@ renderer.domElement.addEventListener("touchend", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
   });
 })();
+// =========================================================
+// AUTO-CREATE OVERLAY ROTATE LANDSCAPE & ORIENTATION HANDLER
+// =========================================================
+(function initMobileLandscapePrompt() {
+  if (!document.getElementById("mob-rotate-overlay")) {
+    const ov = document.createElement("div");
+    ov.id = "mob-rotate-overlay";
+    ov.innerHTML = [
+      "<div style='font-size:44px;'>📱🔄</div>",
+      "<b style='font-size:17px;color:#38bdf8;'>Putar Layar ke Landscape</b>",
+      "<p style='margin:0;font-size:13px;color:#cbd5e1;max-width:280px;'>",
+      "Miringkan HP Anda ke posisi mendatar (Landscape) agar kontrol dan tampilan game tertata rapi.</p>",
+      "<button id='btn-force-landscape' type='button' style='width:auto;padding:8px 16px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-weight:bold;margin-top:6px;'>",
+      "Kunci Layar Landscape (Fullscreen)</button>",
+      "<button id='btn-bypass-portrait' type='button' style='width:auto;padding:5px 12px;background:#1e293b;color:#94a3b8;font-size:11px;margin-top:4px;'>",
+      "Tetap Main Portrait</button>"
+    ].join("");
+    document.body.appendChild(ov);
+
+    // Tombol paksa Fullscreen + Lock Landscape (didukung Chrome Android)
+    document.getElementById("btn-force-landscape").onclick = async () => {
+      try {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock("landscape");
+        }
+      } catch (e) {}
+    };
+
+    // Tombol lewati jika user tetap ingin main tegak
+    document.getElementById("btn-bypass-portrait").onclick = () => {
+      ov.style.setProperty("display", "none", "important");
+    };
+  }
+
+  // Perbarui ukuran kamera & renderer otomatis setiap kali layar diputar (Portrait <-> Landscape)
+  const handleOrientasiUlang = () => {
+    setTimeout(() => {
+      if (typeof camera !== "undefined" && typeof renderer !== "undefined") {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+      if (typeof renderBackpackHotbar === "function") renderBackpackHotbar();
+      if (typeof renderSemuaGuiDiLayar === "function") renderSemuaGuiDiLayar();
+    }, 120);
+  };
+
+  window.addEventListener("orientationchange", handleOrientasiUlang);
+  window.addEventListener("resize", handleOrientasiUlang);
+})();

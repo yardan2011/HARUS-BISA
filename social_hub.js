@@ -2217,3 +2217,112 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
   const badge = document.getElementById("soc-ver-badge");
   if (badge) badge.textContent = "v1.24";
 })();
+// =========================================================
+// DRAGGABLE CHAT BUTTON (#soc-chat-fab) & CHAT DOCK (PC + HP)
+// =========================================================
+(function aktifkanDragChatSocial() {
+  let targetEl = null;
+  let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+  let sudahDigeser = false;
+
+  function pasangDragPada(el, handleEl, isButton = false) {
+    if (!el || !handleEl || el.dataset.chatDragInit === "1") return;
+    el.dataset.chatDragInit = "1";
+    handleEl.style.touchAction = "none";
+    handleEl.style.cursor = "grab";
+
+    handleEl.addEventListener("pointerdown", e => {
+      if (!isButton && (e.target.tagName === "BUTTON" || e.target.tagName === "INPUT")) return;
+      const r = el.getBoundingClientRect();
+      el.style.right = "auto";
+      el.style.bottom = "auto";
+      el.style.transform = "none";
+      el.style.left = r.left + "px";
+      el.style.top = r.top + "px";
+
+      targetEl = el;
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = r.left;
+      origTop = r.top;
+      sudahDigeser = false;
+    });
+
+    // Cegah tombol CHAT terbuka jika user baru saja menggesernya (drag)
+    if (isButton) {
+      el.addEventListener("click", e => {
+        if (sudahDigeser) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          sudahDigeser = false;
+        }
+      }, true);
+    }
+  }
+
+  window.addEventListener("pointermove", e => {
+    if (!targetEl) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.hypot(dx, dy) > 5) sudahDigeser = true;
+
+    const maxW = window.innerWidth - targetEl.offsetWidth;
+    const maxH = window.innerHeight - targetEl.offsetHeight;
+    const nx = Math.max(4, Math.min(maxW - 4, origLeft + dx));
+    const ny = Math.max(4, Math.min(maxH - 4, origTop + dy));
+    targetEl.style.left = nx + "px";
+    targetEl.style.top = ny + "px";
+  });
+
+  window.addEventListener("pointerup", () => {
+    targetEl = null;
+  });
+
+  // Pantau terus karena socRenderChatKananTengah() membuat ulang isi elemen secara berkala
+  setInterval(() => {
+    const fab = document.getElementById("soc-chat-fab");
+    if (fab) pasangDragPada(fab, fab, true);
+
+    const dock = document.getElementById("soc-chat-dock");
+    if (dock && dock.firstElementChild) {
+      pasangDragPada(dock, dock.firstElementChild, false);
+    }
+  }, 250);
+})();
+// =========================================================
+// WAJIB SIGN IN / SIGN UP SETIAP KALI MEMBUKA WEB (ANTI-AUTO LOGIN)
+// =========================================================
+(function paksaLoginSetiapBukaWeb() {
+  // 1. Hapus sesi login lama dari localStorage & sessionStorage saat web baru dimuat
+  localStorage.removeItem(SOC_SESSION_KEY);
+  localStorage.removeItem(SOC_UID_KEY);
+  sessionStorage.removeItem(SOC_TAB_UID_KEY);
+
+  // 2. Sembunyikan modal pilih plot sementara hingga user selesai Sign In / Sign Up
+  const plotModal = document.getElementById("plot-modal");
+  if (plotModal) plotModal.style.display = "none";
+
+  // 3. Buka layar gerbang Sign In / Sign Up di lapisan paling depan
+  if (typeof socBukaGateAuth === "function") {
+    socBukaGateAuth();
+    const gate = document.getElementById("soc-auth-gate");
+    if (gate) {
+      gate.style.zIndex = "999999";
+      gate.style.display = "flex";
+    }
+  }
+
+  // 4. Setelah berhasil Sign In atau Sign Up, baru tampilkan menu Pilih Plot
+  if (typeof socMasukAkun === "function" && !socMasukAkun._gateAfterLoginHooked) {
+    const _asliMasukGate = socMasukAkun;
+    socMasukAkun = async function (u, p) {
+      const res = await _asliMasukGate(u, p);
+      if (res && res.ok) {
+        const pm = document.getElementById("plot-modal");
+        if (pm) pm.style.display = "flex";
+      }
+      return res;
+    };
+    socMasukAkun._gateAfterLoginHooked = true;
+  }
+})();

@@ -1,5 +1,5 @@
 // =========================================================
-// KOTAK 1/5: PENYIMPANAN, IDENTITAS & KEMAS OBJEK TOOLBOX
+// KOTAK 1/4: PENYIMPANAN, IDENTITAS & KEMAS OBJEK (BERSIH)
 // =========================================================
 
 const TBX_CATALOG_KEY = "GTA_SANDBOX_TOOLBOX_CATALOG_V1";
@@ -65,6 +65,65 @@ function tbxSimpanTerpasang() {
   localStorage.setItem(tbxGetKeyInstalled(), JSON.stringify(tbxInstalledIds));
 }
 
+function tbxGetHexSRGB(col) {
+  if (!col) return "#38bdf8";
+  const hex = (typeof THREE !== "undefined" && THREE.SRGBColorSpace)
+    ? col.getHexString(THREE.SRGBColorSpace)
+    : col.getHexString();
+  return "#" + hex;
+}
+
+function tbxEkstrakMaterial(mat) {
+  if (!mat) return null;
+  const ambilTex = function (t) {
+    if (!t || !t.image) return "";
+    if (t.image.src) return t.image.src;
+    if (t.image.toDataURL) {
+      try { return t.image.toDataURL("image/jpeg", 0.72); } catch (e) { return ""; }
+    }
+    return "";
+  };
+  return {
+    color: tbxGetHexSRGB(mat.color),
+    emissive: mat.emissive ? tbxGetHexSRGB(mat.emissive) : "#000000",
+    emissiveIntensity: mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0,
+    roughness: mat.roughness !== undefined ? mat.roughness : 0.5,
+    metalness: mat.metalness !== undefined ? mat.metalness : 0,
+    opacity: mat.opacity !== undefined ? mat.opacity : 1,
+    transparent: !!mat.transparent,
+    map: ambilTex(mat.map),
+    normalMap: ambilTex(mat.normalMap),
+    roughnessMap: ambilTex(mat.roughnessMap),
+    repeatX: mat.map ? mat.map.repeat.x : 1,
+    repeatY: mat.map ? mat.map.repeat.y : 1
+  };
+}
+
+function tbxEkstrakLampuAnak(mesh) {
+  if (!mesh || !Array.isArray(mesh.children) || mesh.children.length === 0) return Array.of();
+  const list = Array.of();
+  mesh.children.forEach(function (ch) {
+    if (ch.isPointLight || ch.isSpotLight) {
+      list.push({
+        tipe: ch.isSpotLight ? "spot" : "point",
+        color: ch.color ? ch.color.getHex() : 0xffffff,
+        intensity: ch.intensity !== undefined ? ch.intensity : 1.5,
+        distance: ch.distance || 25,
+        decay: ch.decay || 1,
+        angle: ch.angle || 0.6,
+        penumbra: ch.penumbra || 0.4,
+        px: Number(ch.position.x.toFixed(3)),
+        py: Number(ch.position.y.toFixed(3)),
+        pz: Number(ch.position.z.toFixed(3)),
+        tx: ch.target ? Number(ch.target.position.x.toFixed(3)) : 0,
+        ty: ch.target ? Number(ch.target.position.y.toFixed(3)) : -5,
+        tz: ch.target ? Number(ch.target.position.z.toFixed(3)) : 0
+      });
+    }
+  });
+  return list;
+}
+
 function tbxKemasObjekList(listMesh) {
   if (!listMesh || listMesh.length === 0) return Array.of();
   let sumX = 0, minY = Infinity, sumZ = 0;
@@ -94,13 +153,13 @@ function tbxKemasObjekList(listMesh) {
       sx: Number(m.scale.x.toFixed(3)),
       sy: Number(m.scale.y.toFixed(3)),
       sz: Number(m.scale.z.toFixed(3)),
-      warna: m.material ? "#" + m.material.color.getHexString() : "#38bdf8",
+      warna: m.material ? tbxGetHexSRGB(m.material.color) : "#38bdf8",
       materialType: m.userData.materialType || "plastic",
       anchored: !!m.userData.anchored,
       collision: m.userData.collision !== false,
       shadow: m.userData.shadow !== false,
-      transparency: Number(m.userData.transparency) || 0,
-      reflectance: Number(m.userData.reflectance) || 0
+      matData: tbxEkstrakMaterial(m.material),
+      lightsData: tbxEkstrakLampuAnak(m)
     };
   });
 }
@@ -136,7 +195,7 @@ function tbxAmbilFotoCanvas() {
   }
 }
 // =========================================================
-// KOTAK 2/5: UPLOAD, EDIT & UPDATE VERSI (CREATOR ONLY)
+// KOTAK 2A: UPLOAD BARU, EDIT & UPDATE VERSI (CREATOR ONLY)
 // =========================================================
 
 function tbxPublishAtauUpdate() {
@@ -208,8 +267,7 @@ function tbxPublishAtauUpdate() {
 
 function tbxMulaiEditItem(id) {
   const item = tbxCatalog.find(function (x) { return x.id === id; });
-  if (!item) return;
-  if (item.authorId !== tbxGetUid()) {
+  if (!item || item.authorId !== tbxGetUid()) {
     return alert("Hanya pembuat asli yang bisa mengedit aset ini!");
   }
 
@@ -260,8 +318,64 @@ function tbxHapusDariKatalog(id) {
   tbxRenderUI();
 }
 // =========================================================
-// KOTAK 3/5: DOWNLOAD, SPAWN & UNINSTALL ASET DI PLOT
+// KOTAK 2B: PULIHKAN MATERIAL/LAMPU, DOWNLOAD & UNINSTALL
 // =========================================================
+
+function tbxTerapkanEfekObjek(mesh, d) {
+  if (!mesh || !d) return;
+
+  if (d.matData && mesh.material) {
+    mesh.material = mesh.material.clone();
+    const mat = mesh.material;
+    const snap = d.matData;
+    const setCol = function (targetCol, hex) {
+      if (!targetCol || !hex) return;
+      if (THREE.SRGBColorSpace) targetCol.setStyle(hex, THREE.SRGBColorSpace);
+      else targetCol.set(hex);
+    };
+
+    setCol(mat.color, snap.color);
+    if (mat.emissive) setCol(mat.emissive, snap.emissive);
+    if (snap.emissiveIntensity !== undefined) mat.emissiveIntensity = snap.emissiveIntensity;
+    if (snap.roughness !== undefined) mat.roughness = snap.roughness;
+    if (snap.metalness !== undefined) mat.metalness = snap.metalness;
+    mat.opacity = snap.opacity;
+    mat.transparent = snap.transparent || snap.opacity < 1;
+
+    const loader = new THREE.TextureLoader();
+    const muatTex = function (src, isColor) {
+      if (!src) return null;
+      const tex = loader.load(src);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(snap.repeatX || 1, snap.repeatY || 1);
+      if (isColor && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    if (snap.map) mat.map = muatTex(snap.map, true);
+    if (snap.normalMap) mat.normalMap = muatTex(snap.normalMap, false);
+    if (snap.roughnessMap) mat.roughnessMap = muatTex(snap.roughnessMap, false);
+    mat.needsUpdate = true;
+  }
+
+  if (Array.isArray(d.lightsData)) {
+    d.lightsData.forEach(function (lt) {
+      if (lt.tipe === "spot") {
+        const sp = new THREE.SpotLight(lt.color, lt.intensity, lt.distance, lt.angle, lt.penumbra, lt.decay);
+        sp.position.set(lt.px, lt.py, lt.pz);
+        const tgt = new THREE.Object3D();
+        tgt.position.set(lt.tx, lt.ty, lt.tz);
+        mesh.add(tgt);
+        sp.target = tgt;
+        mesh.add(sp);
+      } else {
+        const pt = new THREE.PointLight(lt.color, lt.intensity, lt.distance, lt.decay);
+        pt.position.set(lt.px, lt.py, lt.pz);
+        mesh.add(pt);
+      }
+    });
+  }
+}
 
 function tbxDownloadDanSpawn(id) {
   if (typeof plotAktifId === "undefined" || !plotAktifId) {
@@ -316,6 +430,7 @@ function tbxDownloadDanSpawn(id) {
       m.userData.folder = item.objects.length > 1 ? folderBaru : (d.folder || "Folder Utama");
       m.userData.tbxSourceId = item.id;
       m.userData.objVars = JSON.parse(JSON.stringify(d.objVars || {}));
+      tbxTerapkanEfekObjek(m, d);
       if (typeof rekamHistory === "function") rekamHistory("tambah", m);
       if (typeof pilihObjek === "function") pilihObjek(m, true);
       spawnedMeshes.push(m);
@@ -330,7 +445,7 @@ function tbxDownloadDanSpawn(id) {
 
   tbxRenderUI();
   const st = document.getElementById("status");
-  if (st) st.innerText = "Toolbox: \"" + item.nama + "\" ditambahkan (" + spawnedMeshes.length + " blok)!";
+  if (st) st.innerText = "Toolbox: \"" + item.nama + "\" dipasang (" + spawnedMeshes.length + " blok)!";
 }
 
 function tbxUninstallDariPlot(id) {
@@ -357,7 +472,7 @@ function tbxUninstallDariPlot(id) {
   tbxRenderUI();
 }
 // =========================================================
-// KOTAK 4/5: TAMPILAN JENDELA MODAL & FORM UPLOAD TOOLBOX
+// KOTAK 3A: NAVIGASI TAB & KERANGKA MODAL TOOLBOX
 // =========================================================
 
 function tbxToggleModal() {
@@ -405,7 +520,8 @@ function tbxSinkronDropdownFolder() {
 }
 
 function tbxBuatUI() {
-  if (document.getElementById("toolbox-studio-modal")) return;
+  const lama = document.getElementById("toolbox-studio-modal");
+  if (lama) lama.remove();
 
   const modal = document.createElement("div");
   modal.id = "toolbox-studio-modal";
@@ -437,7 +553,23 @@ function tbxBuatUI() {
     "</select></div>",
     "<div id='tbx-grid-list' style='display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px;'></div>",
     "</div>",
-    "<div id='tbx-pane-upload' style='padding:14px;overflow-y:auto;display:none;gap:8px;'>",
+    "<div id='tbx-pane-upload' style='padding:14px;overflow-y:auto;display:none;gap:8px;'></div>",
+    "</div>"
+  ).join("");
+
+  document.body.appendChild(modal);
+  if (typeof tbxIsiFormUploadUI === "function") tbxIsiFormUploadUI();
+}
+// =========================================================
+// KOTAK 3B: FORM UPLOAD, FOTO PREVIEW & EVENT FILTER UI
+// =========================================================
+
+function tbxIsiFormUploadUI() {
+  const paneUp = document.getElementById("tbx-pane-upload");
+  const modal = document.getElementById("toolbox-studio-modal");
+  if (!paneUp || !modal) return;
+
+  paneUp.innerHTML = Array.of(
     "<b id='tbx-form-title' style='color:#38bdf8;font-size:0.95em;'>Upload Aset Baru ke Toolbox</b>",
     "<div id='tbx-edit-hint' style='display:none;background:#1e293b;padding:7px 10px;border-radius:8px;color:#facc15;font-size:0.8em;'>Tips Update: Seleksi objek baru di Edit Mode jika ingin memperbarui bentuk & script aset ini.</div>",
     "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>",
@@ -468,10 +600,8 @@ function tbxBuatUI() {
     "<div style='display:flex;gap:6px;margin-top:4px;'>",
     "<button type='button' id='tbx-btn-submit' class='btn-hijau' onclick='tbxPublishAtauUpdate()' style='margin:0;padding:8px;'>🚀 Upload ke Toolbox</button>",
     "<button type='button' id='tbx-btn-batal' onclick='tbxResetForm()' style='display:none;width:auto;margin:0;padding:8px;background:#334155;'>Batal Edit</button>",
-    "</div></div></div>"
+    "</div>"
   ).join("");
-
-  document.body.appendChild(modal);
 
   document.getElementById("tbx-cari").oninput = function (e) {
     tbxCariQuery = e.target.value.toLowerCase();
@@ -522,7 +652,7 @@ function tbxBuatUI() {
   };
 }
 // =========================================================
-// KOTAK 5/5: RENDER KATALOG, HAK AKSES CREATOR & INIT
+// KOTAK 4A: RENDER KARTU KATALOG & HAK AKSES CREATOR
 // =========================================================
 
 function tbxRenderUI() {
@@ -601,502 +731,54 @@ function tbxRenderUI() {
     ).join("");
   }).join("");
 }
+// =========================================================
+// KOTAK 4B: INISIALISASI TOMBOL EDIT MODE & SHORTCUT (B)
+// =========================================================
 
 function initToolboxSystem() {
   tbxBacaKatalog();
   tbxMuatTerpasang();
   tbxBuatUI();
+  if (typeof tbxIsiFormUploadUI === "function") tbxIsiFormUploadUI();
 
-  setInterval(function () {
-    const editBox = document.getElementById("box-generator");
-    if (editBox && !document.getElementById("btn-buka-toolbox")) {
-      const body = editBox.querySelector(".panel-body") || editBox;
-      const btn = document.createElement("button");
-      btn.id = "btn-buka-toolbox";
-      btn.type = "button";
-      btn.textContent = "📦 Toolbox Marketplace (B)";
-      btn.style.cssText = "background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:none;margin-top:6px;font-weight:700;";
-      btn.onclick = tbxToggleModal;
-      body.insertBefore(btn, body.firstChild);
-    }
+  if (!window._tbxLoopStarted) {
+    window._tbxLoopStarted = true;
+    setInterval(function () {
+      const editBox = document.getElementById("box-generator");
+      if (editBox && !document.getElementById("btn-buka-toolbox")) {
+        const body = editBox.querySelector(".panel-body") || editBox;
+        const btn = document.createElement("button");
+        btn.id = "btn-buka-toolbox";
+        btn.type = "button";
+        btn.textContent = "📦 Toolbox Marketplace (B)";
+        btn.style.cssText = "background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:none;margin-top:6px;font-weight:700;";
+        btn.onclick = tbxToggleModal;
+        body.insertBefore(btn, body.firstChild);
+      }
 
-    const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
-    if (pid !== _lastTbxPlotId) {
-      tbxMuatTerpasang(pid);
-      tbxRenderUI();
-    }
+      const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
+      if (pid !== _lastTbxPlotId) {
+        tbxMuatTerpasang(pid);
+        tbxRenderUI();
+      }
 
-    const devOn = typeof modeDev !== "undefined" && modeDev;
-    const modal = document.getElementById("toolbox-studio-modal");
-    if (!devOn && modal && getComputedStyle(modal).display !== "none") {
-      modal.style.display = "none";
-    }
-  }, 300);
+      const devOn = typeof modeDev !== "undefined" && modeDev;
+      const modal = document.getElementById("toolbox-studio-modal");
+      if (!devOn && modal && getComputedStyle(modal).display !== "none") {
+        modal.style.display = "none";
+      }
+    }, 300);
 
-  window.addEventListener("keydown", function (e) {
-    const tag = document.activeElement.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
-    const devOn = typeof modeDev !== "undefined" && modeDev;
-    if (e.code === "KeyB" && devOn) {
-      e.preventDefault();
-      tbxToggleModal();
-    }
-  });
+    window.addEventListener("keydown", function (e) {
+      const tag = document.activeElement.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const devOn = typeof modeDev !== "undefined" && modeDev;
+      if (e.code === "KeyB" && devOn) {
+        e.preventDefault();
+        tbxToggleModal();
+      }
+    });
+  }
 }
 
 initToolboxSystem();
-// =========================================================
-// KOTAK 6A/6: EKSTRAKTOR UNIVERSAL PLUGIN, ANIMASI & EFEK
-// =========================================================
-
-window.TBX_BRIDGE = window.TBX_BRIDGE || {
-  spawningPack: null,
-  spawnIdx: 0
-};
-
-(function initToolboxUniversalExtractor() {
-  const br = window.TBX_BRIDGE;
-
-  // 1. Kloning aman semua userData buatan plugin
-  br.ekstrakUserDataAman = function (ud) {
-    if (!ud || typeof ud !== "object") return {};
-    const bersih = {};
-    const abaikan = new Set([
-      "compiledScript", "partIndikator", "_gradTex", "_outlineLine",
-      "_culledByOpt", "_batchedHidden", "cctvLed", "rakitanRef"
-    ]);
-    Object.keys(ud).forEach(function (k) {
-      if (abaikan.has(k)) return;
-      const val = ud[k];
-      if (val === null || typeof val === "number" || typeof val === "string" || typeof val === "boolean") {
-        bersih[k] = val;
-      } else if (Array.isArray(val) || (typeof val === "object" && !val.isObject3D && !val.isTexture && !val.isMaterial)) {
-        try { bersih[k] = JSON.parse(JSON.stringify(val)); } catch (e) {}
-      }
-    });
-    return bersih;
-  };
-
-  // 2. Ekstrak seluruh tekstur (PBR / Kanvas) pada material
-  br.ekstrakTeksturMaterial = function (mat) {
-    if (!mat) return null;
-    const ambilSrc = function (tex) {
-      if (!tex || !tex.image) return "";
-      if (tex.image.src) return tex.image.src;
-      if (tex.image.toDataURL) {
-        try { return tex.image.toDataURL("image/jpeg", 0.72); } catch (e) { return ""; }
-      }
-      return "";
-    };
-    const m = ambilSrc(mat.map);
-    const n = ambilSrc(mat.normalMap);
-    const r = ambilSrc(mat.roughnessMap);
-    const e = ambilSrc(mat.emissiveMap);
-    if (!m && !n && !r && !e) return null;
-    return {
-      map: m, normal: n, roughness: r, emissive: e,
-      repeatX: mat.map ? mat.map.repeat.x : 1,
-      repeatY: mat.map ? mat.map.repeat.y : 1
-    };
-  };
-
-  // 3. Ekstrak semua child 3D tambahan dari plugin (Lampu, Sub-Mesh)
-  br.ekstrakChildPlugins = function (mesh) {
-    if (!mesh || !Array.isArray(mesh.children) || mesh.children.length === 0) return Array.of();
-    const list = Array.of();
-    const jumlahBawaan = mesh.userData._defaultChildCount || 0;
-
-    mesh.children.forEach(function (ch, idx) {
-      if (idx < jumlahBawaan) return;
-      if (ch.isPointLight || ch.isSpotLight) {
-        list.push({
-          kind: ch.isSpotLight ? "spot" : "point",
-          color: ch.color ? ch.color.getHex() : 0xffffff,
-          intensity: ch.intensity !== undefined ? ch.intensity : 1.5,
-          distance: ch.distance || 25,
-          decay: ch.decay || 1,
-          angle: ch.angle || 0.6,
-          penumbra: ch.penumbra || 0.4,
-          px: ch.position.x, py: ch.position.y, pz: ch.position.z,
-          tx: ch.target ? ch.target.position.x : 0,
-          ty: ch.target ? ch.target.position.y : -5,
-          tz: ch.target ? ch.target.position.z : 0
-        });
-      } else if (ch.isMesh && ch.geometry && ch.material) {
-        const box = new THREE.Box3().setFromBufferAttribute(ch.geometry.attributes.position);
-        const sz = new THREE.Vector3();
-        box.getSize(sz);
-        list.push({
-          kind: "submesh",
-          sx: Math.max(0.05, sz.x * ch.scale.x),
-          sy: Math.max(0.05, sz.y * ch.scale.y),
-          sz: Math.max(0.05, sz.z * ch.scale.z),
-          px: ch.position.x, py: ch.position.y, pz: ch.position.z,
-          rx: ch.rotation.x, ry: ch.rotation.y, rz: ch.rotation.z,
-          color: ch.material.color ? ch.material.color.getHex() : 0xffffff,
-          emissive: ch.material.emissive ? ch.material.emissive.getHex() : 0x000000,
-          opacity: ch.material.opacity !== undefined ? ch.material.opacity : 1,
-          transparent: !!ch.material.transparent
-        });
-      }
-    });
-    return list;
-  };
-
-  // 4. Kumpulkan Plugin ON, Animasi Pro, dan UI 3D terkait
-  br.bundelKeterkaitanPlugin = function (listMesh) {
-    const namaSet = new Set();
-    const folderSet = new Set();
-    listMesh.forEach(function (m) {
-      if (m.userData.namaCustom) namaSet.add(m.userData.namaCustom);
-      if (m.userData.jenis) namaSet.add(m.userData.jenis);
-      folderSet.add(m.userData.folder || "Folder Utama");
-    });
-
-    const activePlugins = Array.of();
-    if (typeof daftarPluginLokal !== "undefined" && Array.isArray(daftarPluginLokal)) {
-      daftarPluginLokal.forEach(function (plg) {
-        if (plg && plg.aktif !== false && plg.script) {
-          activePlugins.push(JSON.parse(JSON.stringify(plg)));
-        }
-      });
-    }
-
-    const relatedAnims = Array.of();
-    if (typeof daftarAnim !== "undefined" && Array.isArray(daftarAnim)) {
-      daftarAnim.forEach(function (a) {
-        if ((a.targetTipe === "object" && namaSet.has(a.targetNama)) ||
-            (a.targetTipe === "folder" && folderSet.has(a.targetNama))) {
-          relatedAnims.push(JSON.parse(JSON.stringify(a)));
-        }
-      });
-    }
-
-    const relatedGuis = Array.of();
-    if (typeof daftarGuiElements !== "undefined" && Array.isArray(daftarGuiElements)) {
-      daftarGuiElements.forEach(function (g) {
-        if (g.displayType !== "screen" && g.target3D && namaSet.has(g.target3D)) {
-          relatedGuis.push(JSON.parse(JSON.stringify(g)));
-        }
-      });
-    }
-
-    return { plugins: activePlugins, anims: relatedAnims, guis: relatedGuis };
-  };
-})();
-// =========================================================
-// KOTAK 6B/6: PEMULIH EFEK & HOOK UPLOAD / DOWNLOAD TOOLBOX
-// =========================================================
-
-(function initToolboxUniversalRestorer() {
-  const br = window.TBX_BRIDGE;
-  if (!br) return alert("Pastikan Kotak 6A sudah ditempel di atas Kotak 6B!");
-
-  function pulihkanObjekUniversal(mesh, dataObj) {
-    if (!mesh || !dataObj) return;
-
-    if (dataObj.extraUserData) {
-      Object.assign(mesh.userData, JSON.parse(JSON.stringify(dataObj.extraUserData)));
-    }
-
-    if (dataObj.texData && mesh.material) {
-      const loader = new THREE.TextureLoader();
-      const muatTex = function (src, isColor) {
-        if (!src) return null;
-        const tex = loader.load(src);
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(dataObj.texData.repeatX || 1, dataObj.texData.repeatY || 1);
-        if (isColor && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
-      };
-      if (dataObj.texData.map) {
-        mesh.material.color.setHex(0xffffff);
-        mesh.material.map = muatTex(dataObj.texData.map, true);
-      }
-      if (dataObj.texData.normal) mesh.material.normalMap = muatTex(dataObj.texData.normal, false);
-      if (dataObj.texData.roughness) mesh.material.roughnessMap = muatTex(dataObj.texData.roughness, false);
-      if (dataObj.texData.emissive) mesh.material.emissiveMap = muatTex(dataObj.texData.emissive, true);
-      mesh.material.needsUpdate = true;
-    }
-
-    if (Array.isArray(dataObj.childPlugins)) {
-      dataObj.childPlugins.forEach(function (ch) {
-        if (ch.kind === "spot") {
-          const sp = new THREE.SpotLight(ch.color, ch.intensity, ch.distance, ch.angle, ch.penumbra, ch.decay);
-          sp.position.set(ch.px, ch.py, ch.pz);
-          const tgt = new THREE.Object3D();
-          tgt.position.set(ch.tx, ch.ty, ch.tz);
-          mesh.add(tgt);
-          sp.target = tgt;
-          mesh.add(sp);
-        } else if (ch.kind === "point") {
-          const pt = new THREE.PointLight(ch.color, ch.intensity, ch.distance, ch.decay);
-          pt.position.set(ch.px, ch.py, ch.pz);
-          mesh.add(pt);
-        } else if (ch.kind === "submesh") {
-          const sub = new THREE.Mesh(
-            new THREE.BoxGeometry(ch.sx, ch.sy, ch.sz),
-            new THREE.MeshStandardMaterial({
-              color: ch.color, emissive: ch.emissive,
-              transparent: ch.transparent || ch.opacity < 1, opacity: ch.opacity
-            })
-          );
-          sub.position.set(ch.px, ch.py, ch.pz);
-          sub.rotation.set(ch.rx, ch.ry, ch.rz);
-          mesh.add(sub);
-        }
-      });
-    }
-  }
-
-  function pasangDependensiEksternal(bundle) {
-    if (!bundle) return;
-
-    if (Array.isArray(bundle.plugins) && typeof daftarPluginLokal !== "undefined") {
-      let adaBaru = false;
-      bundle.plugins.forEach(function (plg) {
-        const sudahAda = daftarPluginLokal.some(function (x) { return x.id === plg.id || x.nama === plg.nama; });
-        if (!sudahAda) {
-          daftarPluginLokal.push(JSON.parse(JSON.stringify(plg)));
-          adaBaru = true;
-        }
-        try {
-          new Function(
-            "plugin", "scene", "semuaObjek", "seleksi",
-            "taruhObjek", "globalVars", "sceneVars", "notif",
-            plg.script
-          )(
-            plg, scene, semuaObjekKota, objekTerpilihList,
-            taruhObjek, globalVars, sceneVars, function () {}
-          );
-        } catch (e) {}
-      });
-      if (adaBaru && typeof simpanPluginPlot === "function") simpanPluginPlot();
-    }
-
-    if (Array.isArray(bundle.anims) && typeof daftarAnim !== "undefined") {
-      bundle.anims.forEach(function (a) {
-        const salin = JSON.parse(JSON.stringify(a));
-        salin.id = "anim_tbx_" + Date.now() + "_" + Math.floor(Math.random() * 999);
-        daftarAnim.push(salin);
-      });
-      if (bundle.anims.length && typeof saveAnim === "function") saveAnim();
-    }
-
-    if (Array.isArray(bundle.guis) && typeof daftarGuiElements !== "undefined") {
-      bundle.guis.forEach(function (g) {
-        const salin = JSON.parse(JSON.stringify(g));
-        salin.id = "gui_tbx_" + Date.now() + "_" + Math.floor(Math.random() * 999);
-        daftarGuiElements.push(salin);
-      });
-      if (bundle.guis.length && typeof simpanDataGui === "function") simpanDataGui();
-    }
-  }
-
-  if (typeof taruhObjek === "function" && !taruhObjek._tbxUniversalHooked) {
-    const _asliTaruh = taruhObjek;
-    taruhObjek = function (jenis, x, z, opsi) {
-      const mesh = _asliTaruh(jenis, x, z, opsi);
-      if (mesh) {
-        mesh.userData._defaultChildCount = mesh.children.length;
-        if (br.spawningPack && Array.isArray(br.spawningPack.objects)) {
-          const dataObj = br.spawningPack.objects.at(br.spawnIdx);
-          br.spawnIdx++;
-          if (dataObj) pulihkanObjekUniversal(mesh, dataObj);
-        }
-      }
-      return mesh;
-    };
-    taruhObjek._tbxUniversalHooked = true;
-  }
-
-  if (typeof tbxKemasObjekList === "function" && !tbxKemasObjekList._universalHooked) {
-    const _asliKemas = tbxKemasObjekList;
-    tbxKemasObjekList = function (listMesh) {
-      const hasil = _asliKemas(listMesh);
-      if (Array.isArray(listMesh) && Array.isArray(hasil)) {
-        listMesh.forEach(function (m, i) {
-          if (hasil.at(i)) {
-            hasil.at(i).extraUserData = br.ekstrakUserDataAman(m.userData);
-            hasil.at(i).texData = br.ekstrakTeksturMaterial(m.material);
-            hasil.at(i).childPlugins = br.ekstrakChildPlugins(m);
-          }
-        });
-      }
-      return hasil;
-    };
-    tbxKemasObjekList._universalHooked = true;
-  }
-
-  if (typeof tbxPublishAtauUpdate === "function" && !tbxPublishAtauUpdate._universalHooked) {
-    const _asliPub = tbxPublishAtauUpdate;
-    tbxPublishAtauUpdate = function () {
-      const sumber = document.getElementById("tbx-in-sumber") ? document.getElementById("tbx-in-sumber").value : "seleksi";
-      const targetMesh = typeof tbxAmbilTargetDariPilihan === "function" ? tbxAmbilTargetDariPilihan(sumber) : Array.of();
-      const depBundle = br.bundelKeterkaitanPlugin(targetMesh);
-
-      _asliPub();
-
-      if (Array.isArray(tbxCatalog) && tbxCatalog.length > 0) {
-        const terbaru = tbxEditItemId
-          ? tbxCatalog.find(function (x) { return x.id === tbxEditItemId; })
-          : tbxCatalog.at(0);
-        if (terbaru) {
-          terbaru.pluginBundle = depBundle;
-          if (typeof tbxSimpanKatalog === "function") tbxSimpanKatalog();
-        }
-      }
-    };
-    tbxPublishAtauUpdate._universalHooked = true;
-  }
-
-  if (typeof tbxDownloadDanSpawn === "function" && !tbxDownloadDanSpawn._universalHooked) {
-    const _asliDown = tbxDownloadDanSpawn;
-    tbxDownloadDanSpawn = function (id) {
-      br.spawningPack = typeof tbxCatalog !== "undefined"
-        ? tbxCatalog.find(function (x) { return x.id === id; }) || null
-        : null;
-      br.spawnIdx = 0;
-
-      if (br.spawningPack && br.spawningPack.pluginBundle) {
-        pasangDependensiEksternal(br.spawningPack.pluginBundle);
-      }
-      _asliDown(id);
-      br.spawningPack = null;
-    };
-    tbxDownloadDanSpawn._universalHooked = true;
-  }
-})();
-// =========================================================
-// FIX WARNA & MATERIAL DARI PLUGIN SAAT UPLOAD/DOWNLOAD TOOLBOX
-// =========================================================
-
-(function fixWarnaPluginToolbox() {
-  let _sedangTbxDownload = false;
-  let _dataItemAktif = null;
-  let _idxObjekAktif = 0;
-
-  // 1. Rekam seluruh konfigurasi warna & shader material yang diatur plugin
-  function rekamMaterialPlugin(mesh) {
-    if (!mesh || !mesh.material) return null;
-    const mat = mesh.material;
-    const ambilTex = function (t) {
-      if (!t || !t.image) return "";
-      if (t.image.src) return t.image.src;
-      if (t.image.toDataURL) {
-        try { return t.image.toDataURL("image/png"); } catch (e) { return ""; }
-      }
-      return "";
-    };
-
-    const getHex = function (col) {
-      if (!col) return "#ffffff";
-      return "#" + (THREE.SRGBColorSpace ? col.getHexString(THREE.SRGBColorSpace) : col.getHexString());
-    };
-
-    return {
-      color: getHex(mat.color),
-      emissive: getHex(mat.emissive),
-      emissiveIntensity: mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0,
-      roughness: mat.roughness !== undefined ? mat.roughness : 0.5,
-      metalness: mat.metalness !== undefined ? mat.metalness : 0,
-      opacity: mat.opacity !== undefined ? mat.opacity : 1,
-      transparent: !!mat.transparent,
-      vertexColors: !!mat.vertexColors,
-      map: ambilTex(mat.map),
-      normalMap: ambilTex(mat.normalMap),
-      roughnessMap: ambilTex(mat.roughnessMap),
-      emissiveMap: ambilTex(mat.emissiveMap),
-      repeatX: mat.map ? mat.map.repeat.x : 1,
-      repeatY: mat.map ? mat.map.repeat.y : 1
-    };
-  }
-
-  // 2. Terapkan kembali konfigurasi material plugin ke objek hasil download
-  function terapkanMaterialPlugin(mesh, snap) {
-    if (!mesh || !mesh.material || !snap) return;
-    mesh.material = mesh.material.clone();
-    const mat = mesh.material;
-
-    const setCol = function (targetCol, hex) {
-      if (!targetCol || !hex) return;
-      if (THREE.SRGBColorSpace) targetCol.setStyle(hex, THREE.SRGBColorSpace);
-      else targetCol.set(hex);
-    };
-
-    setCol(mat.color, snap.color);
-    if (mat.emissive) setCol(mat.emissive, snap.emissive);
-    if (mat.emissiveIntensity !== undefined) mat.emissiveIntensity = snap.emissiveIntensity;
-    if (mat.roughness !== undefined) mat.roughness = snap.roughness;
-    if (mat.metalness !== undefined) mat.metalness = snap.metalness;
-    mat.opacity = snap.opacity;
-    mat.transparent = snap.transparent || snap.opacity < 1;
-
-    const loader = new THREE.TextureLoader();
-    const muat = function (src, isColor) {
-      if (!src) return null;
-      const t = loader.load(src);
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(snap.repeatX || 1, snap.repeatY || 1);
-      if (isColor && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    };
-
-    if (snap.map) mat.map = muat(snap.map, true);
-    if (snap.normalMap) mat.normalMap = muat(snap.normalMap, false);
-    if (snap.roughnessMap) mat.roughnessMap = muat(snap.roughnessMap, false);
-    if (snap.emissiveMap) mat.emissiveMap = muat(snap.emissiveMap, true);
-    mat.needsUpdate = true;
-  }
-
-  // Hook saat Upload ke Toolbox
-  if (typeof tbxKemasObjekList === "function" && !tbxKemasObjekList._matSnapHooked) {
-    const _asliKemas = tbxKemasObjekList;
-    tbxKemasObjekList = function (listMesh) {
-      const hasil = _asliKemas(listMesh);
-      if (Array.isArray(listMesh) && Array.isArray(hasil)) {
-        listMesh.forEach(function (m, i) {
-          if (hasil.at(i)) {
-            hasil.at(i).matSnapshot = rekamMaterialPlugin(m);
-          }
-        });
-      }
-      return hasil;
-    };
-    tbxKemasObjekList._matSnapHooked = true;
-  }
-
-  // Hook saat Download dari Toolbox
-  if (typeof tbxDownloadDanSpawn === "function" && !tbxDownloadDanSpawn._matSnapHooked) {
-    const _asliDown = tbxDownloadDanSpawn;
-    tbxDownloadDanSpawn = function (id) {
-      _sedangTbxDownload = true;
-      _dataItemAktif = typeof tbxCatalog !== "undefined"
-        ? tbxCatalog.find(function (x) { return x.id === id; }) || null
-        : null;
-      _idxObjekAktif = 0;
-      _asliDown(id);
-      _sedangTbxDownload = false;
-      _dataItemAktif = null;
-    };
-    tbxDownloadDanSpawn._matSnapHooked = true;
-  }
-
-  if (typeof taruhObjek === "function" && !taruhObjek._matSnapHooked) {
-    const _asliTaruh = taruhObjek;
-    taruhObjek = function (jenis, x, z, opsi) {
-      const mesh = _asliTaruh(jenis, x, z, opsi);
-      if (mesh && _sedangTbxDownload && _dataItemAktif && Array.isArray(_dataItemAktif.objects)) {
-        const objData = _dataItemAktif.objects.at(_idxObjekAktif);
-        _idxObjekAktif++;
-        if (objData && objData.matSnapshot) {
-          terapkanMaterialPlugin(mesh, objData.matSnapshot);
-        }
-      }
-      return mesh;
-    };
-    taruhObjek._matSnapHooked = true;
-  }
-})();

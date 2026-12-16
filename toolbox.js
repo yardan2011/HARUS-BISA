@@ -968,3 +968,135 @@ window.TBX_BRIDGE = window.TBX_BRIDGE || {
     tbxDownloadDanSpawn._universalHooked = true;
   }
 })();
+// =========================================================
+// FIX WARNA & MATERIAL DARI PLUGIN SAAT UPLOAD/DOWNLOAD TOOLBOX
+// =========================================================
+
+(function fixWarnaPluginToolbox() {
+  let _sedangTbxDownload = false;
+  let _dataItemAktif = null;
+  let _idxObjekAktif = 0;
+
+  // 1. Rekam seluruh konfigurasi warna & shader material yang diatur plugin
+  function rekamMaterialPlugin(mesh) {
+    if (!mesh || !mesh.material) return null;
+    const mat = mesh.material;
+    const ambilTex = function (t) {
+      if (!t || !t.image) return "";
+      if (t.image.src) return t.image.src;
+      if (t.image.toDataURL) {
+        try { return t.image.toDataURL("image/png"); } catch (e) { return ""; }
+      }
+      return "";
+    };
+
+    const getHex = function (col) {
+      if (!col) return "#ffffff";
+      return "#" + (THREE.SRGBColorSpace ? col.getHexString(THREE.SRGBColorSpace) : col.getHexString());
+    };
+
+    return {
+      color: getHex(mat.color),
+      emissive: getHex(mat.emissive),
+      emissiveIntensity: mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0,
+      roughness: mat.roughness !== undefined ? mat.roughness : 0.5,
+      metalness: mat.metalness !== undefined ? mat.metalness : 0,
+      opacity: mat.opacity !== undefined ? mat.opacity : 1,
+      transparent: !!mat.transparent,
+      vertexColors: !!mat.vertexColors,
+      map: ambilTex(mat.map),
+      normalMap: ambilTex(mat.normalMap),
+      roughnessMap: ambilTex(mat.roughnessMap),
+      emissiveMap: ambilTex(mat.emissiveMap),
+      repeatX: mat.map ? mat.map.repeat.x : 1,
+      repeatY: mat.map ? mat.map.repeat.y : 1
+    };
+  }
+
+  // 2. Terapkan kembali konfigurasi material plugin ke objek hasil download
+  function terapkanMaterialPlugin(mesh, snap) {
+    if (!mesh || !mesh.material || !snap) return;
+    mesh.material = mesh.material.clone();
+    const mat = mesh.material;
+
+    const setCol = function (targetCol, hex) {
+      if (!targetCol || !hex) return;
+      if (THREE.SRGBColorSpace) targetCol.setStyle(hex, THREE.SRGBColorSpace);
+      else targetCol.set(hex);
+    };
+
+    setCol(mat.color, snap.color);
+    if (mat.emissive) setCol(mat.emissive, snap.emissive);
+    if (mat.emissiveIntensity !== undefined) mat.emissiveIntensity = snap.emissiveIntensity;
+    if (mat.roughness !== undefined) mat.roughness = snap.roughness;
+    if (mat.metalness !== undefined) mat.metalness = snap.metalness;
+    mat.opacity = snap.opacity;
+    mat.transparent = snap.transparent || snap.opacity < 1;
+
+    const loader = new THREE.TextureLoader();
+    const muat = function (src, isColor) {
+      if (!src) return null;
+      const t = loader.load(src);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(snap.repeatX || 1, snap.repeatY || 1);
+      if (isColor && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    if (snap.map) mat.map = muat(snap.map, true);
+    if (snap.normalMap) mat.normalMap = muat(snap.normalMap, false);
+    if (snap.roughnessMap) mat.roughnessMap = muat(snap.roughnessMap, false);
+    if (snap.emissiveMap) mat.emissiveMap = muat(snap.emissiveMap, true);
+    mat.needsUpdate = true;
+  }
+
+  // Hook saat Upload ke Toolbox
+  if (typeof tbxKemasObjekList === "function" && !tbxKemasObjekList._matSnapHooked) {
+    const _asliKemas = tbxKemasObjekList;
+    tbxKemasObjekList = function (listMesh) {
+      const hasil = _asliKemas(listMesh);
+      if (Array.isArray(listMesh) && Array.isArray(hasil)) {
+        listMesh.forEach(function (m, i) {
+          if (hasil.at(i)) {
+            hasil.at(i).matSnapshot = rekamMaterialPlugin(m);
+          }
+        });
+      }
+      return hasil;
+    };
+    tbxKemasObjekList._matSnapHooked = true;
+  }
+
+  // Hook saat Download dari Toolbox
+  if (typeof tbxDownloadDanSpawn === "function" && !tbxDownloadDanSpawn._matSnapHooked) {
+    const _asliDown = tbxDownloadDanSpawn;
+    tbxDownloadDanSpawn = function (id) {
+      _sedangTbxDownload = true;
+      _dataItemAktif = typeof tbxCatalog !== "undefined"
+        ? tbxCatalog.find(function (x) { return x.id === id; }) || null
+        : null;
+      _idxObjekAktif = 0;
+      _asliDown(id);
+      _sedangTbxDownload = false;
+      _dataItemAktif = null;
+    };
+    tbxDownloadDanSpawn._matSnapHooked = true;
+  }
+
+  if (typeof taruhObjek === "function" && !taruhObjek._matSnapHooked) {
+    const _asliTaruh = taruhObjek;
+    taruhObjek = function (jenis, x, z, opsi) {
+      const mesh = _asliTaruh(jenis, x, z, opsi);
+      if (mesh && _sedangTbxDownload && _dataItemAktif && Array.isArray(_dataItemAktif.objects)) {
+        const objData = _dataItemAktif.objects.at(_idxObjekAktif);
+        _idxObjekAktif++;
+        if (objData && objData.matSnapshot) {
+          terapkanMaterialPlugin(mesh, objData.matSnapshot);
+        }
+      }
+      return mesh;
+    };
+    taruhObjek._matSnapHooked = true;
+  }
+})();

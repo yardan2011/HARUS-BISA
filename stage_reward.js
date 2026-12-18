@@ -903,3 +903,243 @@ window.addEventListener("keydown", e => {
     }, 60);
   }
 });
+// =========================================================
+// PATCH KEAMANAN CREATOR-ONLY (KOTAK 1/2 - TEMPEL PALING BAWAH)
+// =========================================================
+(function pasangKunciPembuatPlugin() {
+  if (window._plgCreatorLockInstalled) return;
+  window._plgCreatorLockInstalled = true;
+
+  function getAkunSaatIni() {
+    const uid = typeof socGetUid === "function"
+      ? socGetUid()
+      : (sessionStorage.getItem("GTA_SANDBOX_TAB_UID") || localStorage.getItem("GTA_SANDBOX_SESSION_UID") || "usr_default");
+    let nama = uid.replace(/^usr_/, "");
+    if (typeof socPastikanProfilSaya === "function") {
+      const p = socPastikanProfilSaya();
+      if (p && p.displayName) nama = p.displayName;
+    }
+    return { uid, nama };
+  }
+
+  if (typeof normalisasiMetaPub === "function") {
+    const _asliMeta = normalisasiMetaPub;
+    normalisasiMetaPub = function (p) {
+      const meta = _asliMeta(p);
+      meta.authorId = p && p.authorId ? p.authorId : "";
+      meta.authorName = p && p.authorName ? p.authorName : "Creator";
+      return meta;
+    };
+  }
+
+  if (typeof normalisasiPluginPlot === "function") {
+    const _asliPlotPlg = normalisasiPluginPlot;
+    normalisasiPluginPlot = function (p) {
+      const item = _asliPlotPlg(p);
+      item.authorId = p && p.authorId ? p.authorId : "";
+      item.authorName = p && p.authorName ? p.authorName : "";
+      return item;
+    };
+  }
+
+  if (typeof downloadPluginKePlot === "function") {
+    const _asliDownload = downloadPluginKePlot;
+    downloadPluginKePlot = function (id) {
+      _asliDownload(id);
+      const meta = Array.isArray(katalogPluginPub) ? katalogPluginPub.find(x => x.id === id) : null;
+      const lokal = Array.isArray(daftarPluginLokal) ? daftarPluginLokal.find(x => x.id === id) : null;
+      if (meta && lokal) {
+        lokal.authorId = meta.authorId || "";
+        lokal.authorName = meta.authorName || "";
+        if (typeof simpanPluginPlot === "function") simpanPluginPlot();
+        if (typeof renderDaftarPluginUI === "function") renderDaftarPluginUI();
+      }
+    };
+  }
+
+  if (typeof simpanAtauUpdatePlugin === "function") {
+    const _asliSimpan = simpanAtauUpdatePlugin;
+    simpanAtauUpdatePlugin = function () {
+      const me = getAkunSaatIni();
+      const scope = document.getElementById("plg-scope") ? document.getElementById("plg-scope").value : "plot";
+
+      if (scope === "published" && typeof pluginEditId !== "undefined" && pluginEditId && Array.isArray(katalogPluginPub)) {
+        const lama = katalogPluginPub.find(x => x.id === pluginEditId);
+        if (lama && lama.authorId && lama.authorId !== me.uid) {
+          if (typeof setLogPlugin === "function") {
+            setLogPlugin("Ditolak: Hanya pembuat asli (@" + lama.authorName + ") yang bisa mengedit plugin ini!", true);
+          }
+          return;
+        }
+      }
+
+      _asliSimpan();
+
+      if (Array.isArray(katalogPluginPub)) {
+        let berubah = false;
+        katalogPluginPub.forEach(m => {
+          if (!m.authorId) {
+            m.authorId = me.uid;
+            m.authorName = me.nama;
+            berubah = true;
+          }
+        });
+        if (berubah && typeof simpanKatalogPub === "function") simpanKatalogPub();
+      }
+      if (Array.isArray(daftarPluginLokal)) {
+        let berubahLok = false;
+        daftarPluginLokal.forEach(p => {
+          if (!p.authorId) {
+            p.authorId = me.uid;
+            p.authorName = me.nama;
+            berubahLok = true;
+          }
+        });
+        if (berubahLok && typeof simpanPluginPlot === "function") simpanPluginPlot();
+      }
+      if (typeof renderDaftarPluginUI === "function") renderDaftarPluginUI();
+    };
+  }
+// =========================================================
+// PATCH KEAMANAN CREATOR-ONLY (KOTAK 2/2 - SAMBUNGAN LANGSUNG)
+// =========================================================
+  if (typeof publishDariPlot === "function") {
+    const _asliPubPlot = publishDariPlot;
+    publishDariPlot = function (id) {
+      const me = getAkunSaatIni();
+      const lama = Array.isArray(katalogPluginPub) ? katalogPluginPub.find(x => x.id === id) : null;
+      const lokal = Array.isArray(daftarPluginLokal) ? daftarPluginLokal.find(x => x.id === id) : null;
+      const ownerId = (lama && lama.authorId) || (lokal && lokal.authorId) || "";
+      const ownerName = (lama && lama.authorName) || (lokal && lokal.authorName) || "Creator";
+
+      if (ownerId && ownerId !== me.uid) {
+        if (typeof setLogPlugin === "function") {
+          setLogPlugin("Ditolak: Plugin ini milik @" + ownerName + ". Gunakan Clone jika ingin memodifikasi.", true);
+        }
+        return;
+      }
+
+      _asliPubPlot(id);
+
+      const baru = Array.isArray(katalogPluginPub) ? katalogPluginPub.find(x => x.id === id) : null;
+      if (baru && !baru.authorId) {
+        baru.authorId = me.uid;
+        baru.authorName = me.nama;
+        if (typeof simpanKatalogPub === "function") simpanKatalogPub();
+      }
+      if (lokal && !lokal.authorId) {
+        lokal.authorId = me.uid;
+        lokal.authorName = me.nama;
+        if (typeof simpanPluginPlot === "function") simpanPluginPlot();
+      }
+      if (typeof renderDaftarPluginUI === "function") renderDaftarPluginUI();
+    };
+  }
+
+  if (typeof editPluginById === "function") {
+    const _asliEdit = editPluginById;
+    editPluginById = function (id, sumber) {
+      const me = getAkunSaatIni();
+      if (sumber === "published" && Array.isArray(katalogPluginPub)) {
+        const meta = katalogPluginPub.find(x => x.id === id);
+        if (meta && meta.authorId && meta.authorId !== me.uid) {
+          if (typeof setLogPlugin === "function") {
+            setLogPlugin("Hanya pembuat asli (@" + meta.authorName + ") yang dapat mengedit!", true);
+          }
+          return;
+        }
+      } else if (Array.isArray(daftarPluginLokal)) {
+        const lok = daftarPluginLokal.find(x => x.id === id);
+        if (lok && lok.sumber === "published" && lok.authorId && lok.authorId !== me.uid) {
+          if (typeof setLogPlugin === "function") {
+            setLogPlugin("Plugin download milik @" + lok.authorName + " terkunci. Gunakan Clone di Jelajah!", true);
+          }
+          return;
+        }
+      }
+      _asliEdit(id, sumber);
+    };
+  }
+
+  if (typeof hapusAtauPulihkanKatalog === "function") {
+    const _asliArsip = hapusAtauPulihkanKatalog;
+    hapusAtauPulihkanKatalog = function (id) {
+      if (Array.isArray(katalogPluginPub)) {
+        const meta = katalogPluginPub.find(x => x.id === id);
+        const me = getAkunSaatIni();
+        if (meta && meta.authorId && meta.authorId !== me.uid) {
+          if (typeof setLogPlugin === "function") {
+            setLogPlugin("Hanya pembuat asli (@" + meta.authorName + ") yang dapat mengarsipkan!", true);
+          }
+          return;
+        }
+      }
+      _asliArsip(id);
+    };
+  }
+
+  if (typeof renderKartuKatalog === "function") {
+    renderKartuKatalog = function (m) {
+      const me = getAkunSaatIni();
+      const isCreator = !m.authorId || m.authorId === me.uid;
+      const terpasang = Array.isArray(daftarPluginLokal) && daftarPluginLokal.some(x => x.id === m.id);
+      const lblDl = terpasang ? "Download Ulang" : "Download";
+      const lblArs = m.diarsip ? "Pulihkan" : "Arsip";
+      const kb = ((m.ukuran || 0) / 1024).toFixed(1) + " KB";
+      const authorTag = m.authorName ? ("oleh @" + m.authorName + (isCreator ? " (Kamu)" : "")) : "";
+      const ket = m.deskripsi ? `<small style='color:#94a3b8;'>${m.deskripsi}</small>` : "";
+
+      const tombolCreator = isCreator
+        ? `<button onclick="editPluginById('${m.id}','published')" style='width:auto;margin:0;padding:2px 6px;'>Edit</button>` +
+          `<button class='btn-merah' onclick="hapusAtauPulihkanKatalog('${m.id}')" style='width:auto;margin:0;padding:2px 6px;'>${lblArs}</button>`
+        : "";
+
+      return [
+        "<div style='display:grid;gap:4px;background:#1e293b;",
+        `padding:6px 8px;border-radius:8px;opacity:${m.diarsip ? 0.65 : 1};border-left:3px solid ${isCreator ? "#a855f7" : "#334155"};'>`,
+        `<div><b>${m.nama}</b> v${m.versi} <small>[${m.kategori} | ${kb}]</small></div>`,
+        authorTag ? `<small style='color:${isCreator ? "#c084fc" : "#38bdf8"};'>${authorTag}</small>` : "",
+        ket,
+        "<div style='display:flex;gap:3px;flex-wrap:wrap;'>",
+        `<button onclick="downloadPluginKePlot('${m.id}')" style='width:auto;margin:0;padding:2px 7px;background:#0284c7;'>${lblDl}</button>`,
+        `<button onclick="clonePluginKePlot('${m.id}')" style='width:auto;margin:0;padding:2px 6px;background:#334155;'>Clone</button>`,
+        tombolCreator,
+        "</div></div>"
+      ].join("");
+    };
+  }
+
+  if (typeof renderKartuTerpasang === "function") {
+    renderKartuTerpasang = function (p) {
+      const me = getAkunSaatIni();
+      const isCreator = p.sumber !== "published" || !p.authorId || p.authorId === me.uid;
+      const aktif = p.aktif !== false;
+      const lblAktif = aktif ? "ON" : "OFF";
+      const warnaAktif = aktif ? "#0284c7" : "#475569";
+      const meta = Array.isArray(katalogPluginPub) ? katalogPluginPub.find(x => x.id === p.id) : null;
+      const adaUpdate = meta && meta.versi > p.versi;
+      const btnUpd = adaUpdate
+        ? `<button onclick="downloadPluginKePlot('${p.id}')" style='width:auto;margin:0;padding:2px 6px;background:#d97706;'>Update v${meta.versi}</button>`
+        : "";
+      const tombolCreator = isCreator
+        ? `<button onclick="publishDariPlot('${p.id}')" style='width:auto;margin:0;padding:2px 6px;background:#7e22ce;'>Publish</button>` +
+          `<button onclick="editPluginById('${p.id}','plot')" style='width:auto;margin:0;padding:2px 6px;'>Edit</button>`
+        : "";
+
+      return [
+        "<div style='display:grid;gap:4px;background:#1e293b;",
+        `padding:6px 8px;border-radius:8px;opacity:${aktif ? 1 : 0.65};'>`,
+        `<div><b>${p.nama}</b> v${p.versi} <small>[${p.kategori} | ${p.runs || 0}x]</small></div>`,
+        "<div style='display:flex;gap:3px;flex-wrap:wrap;'>",
+        `<button onclick="toggleAktifPlugin('${p.id}')" style='width:auto;margin:0;padding:2px 6px;background:${warnaAktif};'>${lblAktif}</button>`,
+        `<button onclick="jalankanPluginPlot('${p.id}')" style='width:auto;margin:0;padding:2px 6px;background:#16a34a;'>Run</button>`,
+        btnUpd,
+        tombolCreator,
+        `<button class='btn-merah' onclick="hapusPluginDariPlot('${p.id}')" style='width:auto;margin:0;padding:2px 6px;'>Hapus</button>`,
+        "</div></div>"
+      ].join("");
+    };
+  }
+
+  if (typeof muatSemuaPlugin === "function") muatSemuaPlugin();
+})();

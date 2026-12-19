@@ -1157,3 +1157,195 @@ pasangTombolAnim();
   }
   updateGimbalAnim3D();
 })();
+// =========================================================
+// PATCH MOON ANIMATOR PRO X: KLIK LANGSUNG SENDI & MULTI-SELECT
+// =========================================================
+(function initKlikSendiDanMultiSelect() {
+  window.animSendiList = Array.of(animSendi);
+  const raySendi = new THREE.Raycaster();
+  const mouseSendi = new THREE.Vector2();
+  const highlightAsliMap = new WeakMap();
+
+  function bersihkanHighlightSendi(anim) {
+    if (!anim || !isRigKarakter(anim)) return;
+    ANIM_SENDI.forEach(s => {
+      const node = cariNodeSendi(anim, s);
+      if (!node) return;
+      node.traverse(child => {
+        if (child.isMesh && child.material && child.material.emissive) {
+          const lama = highlightAsliMap.get(child);
+          if (lama !== undefined) {
+            child.material.emissive.setHex(lama);
+          } else {
+            child.material.emissive.setHex(0x000000);
+          }
+        }
+      });
+    });
+  }
+
+  function terapkanHighlightSendi(anim) {
+    bersihkanHighlightSendi(anim);
+    if (!anim || !isRigKarakter(anim)) return;
+    const modal = document.getElementById("anim-studio-modal");
+    if (!modal || getComputedStyle(modal).display === "none") return;
+
+    window.animSendiList.forEach(s => {
+      const node = cariNodeSendi(anim, s);
+      if (!node) return;
+      node.traverse(child => {
+        if (child.isMesh && child.material && child.material.emissive) {
+          if (!highlightAsliMap.has(child)) {
+            highlightAsliMap.set(child, child.material.emissive.getHex());
+          }
+          // Beri warna sorotan biru terang pada bagian tubuh yang dipilih
+          child.material.emissive.setHex(0x0284c7);
+        }
+      });
+    });
+  }
+
+  // 1. Klik Langsung Bagian Tubuh 3D di Canvas (Tahan Shift untuk Multi-Select)
+  window.addEventListener("pointerdown", e => {
+    const modal = document.getElementById("anim-studio-modal");
+    if (!modal || getComputedStyle(modal).display === "none") return;
+    if (e.target.tagName !== "CANVAS" || e.button !== 0) return;
+
+    const anim = getAnim();
+    if (!anim || !isRigKarakter(anim) || typeof camera === "undefined") return;
+
+    mouseSendi.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseSendi.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raySendi.setFromCamera(mouseSendi, camera);
+
+    // Jangan ganggu jika user sedang mengklik panah/lingkaran Gimbal 3D
+    if (typeof gimbalHandlesAnim !== "undefined" && gimbalGroupAnim.visible) {
+      if (raySendi.intersectObjects(gimbalHandlesAnim, false).length > 0) return;
+    }
+
+    // Kumpulkan semua mesh dari tiap sendi karakter
+    const kandidat = [];
+    const petaMeshKeSendi = new Map();
+    ANIM_SENDI.forEach(s => {
+      if (s === "root") return; // Utamakan bagian tubuh spesifik dulu
+      const node = cariNodeSendi(anim, s);
+      if (!node) return;
+      node.traverse(child => {
+        if (child.isMesh) {
+          kandidat.push(child);
+          petaMeshKeSendi.set(child, s);
+        }
+      });
+    });
+
+    const kena = raySendi.intersectObjects(kandidat, false);
+    if (!kena.length) return;
+
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    const sendiKena = petaMeshKeSendi.get(kena[0].object);
+    if (!sendiKena) return;
+
+    if (e.shiftKey) {
+      // Multi-select: Tambah atau hapus dari daftar pilihan
+      if (window.animSendiList.includes(sendiKena)) {
+        if (window.animSendiList.length > 1) {
+          window.animSendiList = window.animSendiList.filter(x => x !== sendiKena);
+        }
+      } else {
+        window.animSendiList.push(sendiKena);
+      }
+    } else {
+      // Single select
+      window.animSendiList = [sendiKena];
+    }
+
+    animSendi = window.animSendiList[window.animSendiList.length - 1];
+    animKfPilih = null;
+    terapkanHighlightSendi(anim);
+    if (typeof renderAnimUI === "function") renderAnimUI();
+    if (typeof updateGimbalAnim3D === "function") updateGimbalAnim3D();
+  }, true);
+
+  // 2. Terapkan Perubahan Slider / Gimbal ke SEMUA Bagian Tubuh yang Dipilih
+  if (typeof simpanPoseKeFrame === "function" && !simpanPoseKeFrame._multiHooked) {
+    const _asliSimpanPose = simpanPoseKeFrame;
+    simpanPoseKeFrame = function (anim, sendi, field, arr) {
+      const daftarTarget = (isRigKarakter(anim) && window.animSendiList.length > 1)
+        ? window.animSendiList
+        : [sendi];
+
+      const f = Math.max(0, Math.min(anim.durasi, Math.round(animFrame)));
+      const sebelum = sampelPose(anim, sendi, f);
+      const valSebelum = field === "pos" ? sebelum.pos : (field === "scl" ? sebelum.scl : sebelum.rot);
+      const delta = [
+        arr[0] - valSebelum[0],
+        arr[1] - valSebelum[1],
+        arr[2] - valSebelum[2]
+      ];
+
+      daftarTarget.forEach(s => {
+        if (s === sendi || daftarTarget.length === 1) {
+          _asliSimpanPose(anim, s, field, arr);
+        } else {
+          // Gerakkan sendi lain secara relatif mengikuti perubahan utama
+          const poseLain = sampelPose(anim, s, f);
+          const dasarLain = field === "pos" ? poseLain.pos : (field === "scl" ? poseLain.scl : poseLain.rot);
+          const baruLain = [
+            dasarLain[0] + delta[0],
+            dasarLain[1] + delta[1],
+            dasarLain[2] + delta[2]
+          ];
+          _asliSimpanPose(anim, s, field, baruLain);
+        }
+      });
+    };
+    simpanPoseKeFrame._multiHooked = true;
+  }
+
+  // 3. Tampilkan Indikator Bagian Tubuh Terpilih di Panel Animator
+  if (typeof renderAnimUI === "function" && !renderAnimUI._multiHooked) {
+    const _asliRenderUI = renderAnimUI;
+    renderAnimUI = function () {
+      _asliRenderUI();
+      const body = document.getElementById("anim-body");
+      const anim = getAnim();
+      if (!body || !anim) return;
+
+      if (!window.animSendiList.includes(animSendi)) {
+        window.animSendiList = [animSendi];
+      }
+
+      const badge = document.createElement("div");
+      badge.style.cssText =
+        "background:#1e293b;border:1px solid #38bdf8;border-radius:6px;" +
+        "padding:4px 8px;font-size:11px;color:#38bdf8;display:flex;justify-content:space-between;";
+      badge.innerHTML =
+        "<span>Terpilih (" + window.animSendiList.length + "): <b>" +
+        window.animSendiList.join(", ") + "</b></span>" +
+        "<small style='color:#94a3b8;'>Klik tubuh | Shift+Klik = Multi</small>";
+      body.insertBefore(badge, body.children[2] || null);
+      terapkanHighlightSendi(anim);
+    };
+    renderAnimUI._multiHooked = true;
+  }
+
+  // 4. Bersihkan Sorotan Biru saat Panel Animator Ditutup
+  if (typeof toggleModalAnimator === "function" && !toggleModalAnimator._multiHooked) {
+    const _asliToggle = toggleModalAnimator;
+    toggleModalAnimator = function () {
+      _asliToggle();
+      const modal = document.getElementById("anim-studio-modal");
+      const anim = getAnim();
+      if (modal && getComputedStyle(modal).display === "none") {
+        bersihkanHighlightSendi(anim);
+      } else {
+        terapkanHighlightSendi(anim);
+      }
+    };
+    window.toggleModalAnimator = toggleModalAnimator;
+    window.bukaAnimationEditor = toggleModalAnimator;
+    toggleModalAnimator._multiHooked = true;
+  }
+})();

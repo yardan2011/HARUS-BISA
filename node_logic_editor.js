@@ -119,6 +119,850 @@
       "#nl-inspector{background:#0f172a;border-left:1px solid #334155;padding:10px;overflow-y:auto;display:grid;gap:6px;align-content:start}";
     document.head.appendChild(st);
   }
+// =========================================================
+// EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 1/4)
+// =========================================================
+(function initNodeExpansionSuite() {
+  const EXTRA_SPECS = {
+    // Events
+    on_ui_click: { cat: "event", title: "Ev: Klik Tombol UI", defData: { uiName: "BUTTON_1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_obj_click: { cat: "event", title: "Ev: Klik Objek 3D", defData: { targetName: "Pintu1", maxDist: 10 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_hp_low: { cat: "event", title: "Ev: HP Pemain <= X", defData: { threshold: 0 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_vehicle: { cat: "event", title: "Ev: Naik/Turun Kendaraan", defData: { state: "enter" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    // Conditions
+    check_random: { cat: "condition", title: "Cek: Peluang Acak (%)", defData: { chance: 50 }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    check_hp: { cat: "condition", title: "Cek: HP Pemain", defData: { op: ">=", value: 50 }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    check_item: { cat: "condition", title: "Cek: Punya Tool/Aksesori", defData: { itemType: "tool", itemName: "Pedang" }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    gate_and: { cat: "condition", title: "Logika: AND (2 Syarat)", defData: { timeoutSec: 1.5 }, defOutputs: [{ id: "out_0", label: "Both True" }] },
+    // Actions & Flow
+    act_wait: { cat: "action", title: "Flow: Wait / Tunggu (s)", defData: { sec: 2.0 }, defOutputs: [{ id: "out_0", label: "After" }] },
+    act_once: { cat: "action", title: "Flow: Trigger Once", defData: { lockId: "once_1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_tween: { cat: "action", title: "Act: Smooth Tween Objek", defData: { targetName: "Pintu1", mode: "add_pos", x: 0, y: 4, z: 0, durSec: 1.2 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_hp: { cat: "action", title: "Act: Ubah HP / Stamina", defData: { target: "hp", op: "add", value: 25 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_env: { cat: "action", title: "Act: Cuaca & Waktu", defData: { weather: "keep", timeOfDay: "keep" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_ui_vis: { cat: "action", title: "Act: Tampil/Sembunyi UI", defData: { uiName: "HUD_1", action: "toggle" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_give_item: { cat: "action", title: "Act: Beri Tool/Aksesori", defData: { itemType: "tool", itemName: "Pedang Sakti", bentuk: "pedang", warna: "#38bdf8" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_save_prog: { cat: "action", title: "Act: Save/Load Progress", defData: { mode: "save", slot: "slot1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_banner: { cat: "action", title: "Act: Banner Notifikasi", defData: { text: "Misi Baru Dimulai!", sec: 3.5, color: "#38bdf8" }, defOutputs: [{ id: "out_0", label: "Next" }] }
+  };
+
+  function suntikOpsiDropdownStudio() {
+    const mapDrop = {
+      "nl-add-ev": [
+        ["on_ui_click", "Klik Tombol UI"],
+        ["on_obj_click", "Klik Objek 3D"],
+        ["on_hp_low", "HP Pemain <= X"],
+        ["on_vehicle", "Naik/Turun Kendaraan"]
+      ],
+      "nl-add-cd": [
+        ["check_random", "Peluang Acak (%)"],
+        ["check_hp", "Cek HP Pemain"],
+        ["check_item", "Punya Tool/Aksesori"],
+        ["gate_and", "Gerbang AND (2 Input)"]
+      ],
+      "nl-add-ac": [
+        ["act_wait", "Wait / Tunggu (Detik)"],
+        ["act_once", "Trigger Once (1x)"],
+        ["act_tween", "Smooth Tween Objek"],
+        ["act_hp", "Ubah HP / Stamina"],
+        ["act_env", "Ubah Cuaca & Waktu"],
+        ["act_ui_vis", "Tampil/Sembunyi UI"],
+        ["act_give_item", "Beri Tool / Aksesori"],
+        ["act_save_prog", "Save / Load Progress"],
+        ["act_banner", "Banner Notifikasi"]
+      ]
+    };
+
+    Object.keys(mapDrop).forEach(selId => {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      mapDrop[selId].forEach(pair => {
+        if (!sel.querySelector("option[value='" + pair[0] + "']")) {
+          const opt = document.createElement("option");
+          opt.value = pair[0];
+          opt.textContent = pair[1];
+          sel.appendChild(opt);
+        }
+      });
+    });
+  }
+
+  const _asliBukaExp = window.bukaDialogueNodeEditor;
+  window.bukaDialogueNodeEditor = function () {
+    _asliBukaExp();
+    suntikOpsiDropdownStudio();
+  };
+
+  function ringkasanExtra(nd) {
+    const d = nd.data || {};
+    if (nd.type === "on_ui_click") return "UI: " + (d.uiName || "-");
+    if (nd.type === "on_obj_click") return "Klik: " + (d.targetName || "-");
+    if (nd.type === "on_hp_low") return "HP <= " + (d.threshold ?? 0);
+    if (nd.type === "on_vehicle") return d.state === "exit" ? "Saat Turun" : "Saat Naik";
+    if (nd.type === "check_random") return "Peluang " + (d.chance || 50) + "%";
+    if (nd.type === "check_hp") return "HP " + d.op + " " + d.value;
+    if (nd.type === "check_item") return d.itemType + ": " + d.itemName;
+    if (nd.type === "gate_and") return "Tunggu 2 Input (" + d.timeoutSec + "s)";
+    if (nd.type === "act_wait") return "Tunggu " + (d.sec || 1) + " detik";
+    if (nd.type === "act_once") return "Sekali (" + (d.lockId || "once") + ")";
+    if (nd.type === "act_tween") return "Tween " + d.targetName + " (" + d.durSec + "s)";
+    if (nd.type === "act_hp") return d.target.toUpperCase() + " " + d.op + " " + d.value;
+    if (nd.type === "act_env") return "Cuaca:" + d.weather + " | Jam:" + d.timeOfDay;
+    if (nd.type === "act_ui_vis") return d.uiName + " (" + d.action + ")";
+    if (nd.type === "act_give_item") return "Beri " + d.itemName;
+    if (nd.type === "act_save_prog") return d.mode.toUpperCase() + " [" + d.slot + "]";
+    if (nd.type === "act_banner") return "\"" + String(d.text || "").slice(0, 22) + "\"";
+    return "";
+  }
+  // =========================================================
+  // EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 2/4)
+  // =========================================================
+  const _asliRenderExp = window.renderDialogueNodeCanvas;
+  window.renderDialogueNodeCanvas = function () {
+    suntikOpsiDropdownStudio();
+    const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+    if (g && Array.isArray(g.nodes)) {
+      g.nodes.forEach(nd => {
+        const sp = EXTRA_SPECS[nd.type];
+        if (sp && (!nd.data || Object.keys(nd.data).length === 0)) {
+          nd.cat = sp.cat;
+          nd.data = JSON.parse(JSON.stringify(sp.defData));
+          nd.outputs = JSON.parse(JSON.stringify(sp.defOutputs));
+        }
+      });
+    }
+
+    _asliRenderExp();
+    if (!g) return;
+
+    g.nodes.forEach(nd => {
+      const sp = EXTRA_SPECS[nd.type];
+      if (!sp) return;
+      const card = document.querySelector("[data-node-id='" + nd.id + "']");
+      if (!card) return;
+      const tEl = card.querySelector(".nl-chead span");
+      const dEl = card.querySelector(".nl-desc");
+      if (tEl) tEl.textContent = sp.title;
+      if (dEl) dEl.textContent = ringkasanExtra(nd);
+    });
+
+    const box = document.getElementById("nl-inspector");
+    const selCard = document.querySelector(".nl-card.sel");
+    const ndAktif = selCard ? g.nodes.find(n => n.id === selCard.dataset.nodeId) : null;
+    if (!box || !ndAktif) return;
+
+    const d = ndAktif.data;
+    const addI = (lbl, k, tp = "text") => {
+      const el = document.createElement("label");
+      el.style.cssText = "display:grid;gap:2px;font-size:10.5px;color:#cbd5e1;";
+      el.innerHTML = "<span>" + lbl + "</span><input type='" + tp + "' step='0.1' value='" + (d[k] !== undefined ? d[k] : "") + "' style='margin:0;'>";
+      el.querySelector("input").oninput = e => {
+        d[k] = tp === "number" ? (parseFloat(e.target.value) || 0) : e.target.value;
+        window.simpanDialogGraphs();
+        const desc = document.querySelector("[data-node-id='" + ndAktif.id + "'] .nl-desc");
+        if (desc && EXTRA_SPECS[ndAktif.type]) desc.textContent = ringkasanExtra(ndAktif);
+      };
+      box.appendChild(el);
+    };
+    const addS = (lbl, k, opts) => {
+      const el = document.createElement("label");
+      el.style.cssText = "display:grid;gap:2px;font-size:10.5px;color:#cbd5e1;";
+      el.innerHTML = "<span>" + lbl + "</span><select style='margin:0;'>" + opts.map(o => "<option value='" + o[0] + "'" + (String(d[k]) === String(o[0]) ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>";
+      el.querySelector("select").onchange = e => { d[k] = e.target.value; window.simpanDialogGraphs(); window.renderDialogueNodeCanvas(); };
+      box.appendChild(el);
+    };
+
+    if (EXTRA_SPECS[ndAktif.type]) {
+      box.innerHTML = "<b style='color:#facc15;'>" + EXTRA_SPECS[ndAktif.type].title + "</b>";
+      if (ndAktif.type === "on_ui_click") addI("Nama ID Tombol UI:", "uiName");
+      else if (ndAktif.type === "on_obj_click") { addI("Nama Objek 3D:", "targetName"); addI("Jarak Maks Klik (m):", "maxDist", "number"); }
+      else if (ndAktif.type === "on_hp_low") addI("Batas HP (0 = Mati):", "threshold", "number");
+      else if (ndAktif.type === "on_vehicle") addS("Kondisi Kendaraan:", "state", [["enter", "Saat Naik Kursi"], ["exit", "Saat Turun"]]);
+      else if (ndAktif.type === "check_random") addI("Persentase True (1-100%):", "chance", "number");
+      else if (ndAktif.type === "check_hp") { addS("Operator:", "op", [[">=", ">="], ["<=", "<="], ["==", "=="]]); addI("Nilai HP:", "value", "number"); }
+      else if (ndAktif.type === "check_item") { addS("Jenis Item:", "itemType", [["tool", "Tool di Tas"], ["acc", "Aksesori Avatar"]]); addI("Nama Tool / ID Aksesori:", "itemName"); }
+      else if (ndAktif.type === "gate_and") addI("Jeda Sinkron 2 Kabel (detik):", "timeoutSec", "number");
+      else if (ndAktif.type === "act_wait") addI("Tunggu Selama (detik):", "sec", "number");
+      else if (ndAktif.type === "act_once") addI("ID Kunci Unik:", "lockId");
+      else if (ndAktif.type === "act_tween") { addI("Nama Objek 3D:", "targetName"); addS("Mode Tween:", "mode", [["add_pos", "Geser Halus (+XYZ)"], ["set_pos", "Ke Koordinat (XYZ)"], ["add_rot", "Putar Halus (+Deg)"], ["set_scale", "Ubah Skala"]]); addI("Target X:", "x", "number"); addI("Target Y:", "y", "number"); addI("Target Z:", "z", "number"); addI("Durasi (detik):", "durSec", "number"); }
+      else if (ndAktif.type === "act_hp") { addS("Target:", "target", [["hp", "HP Pemain"], ["stamina", "Stamina"]]); addS("Operasi:", "op", [["add", "Tambah (+)"], ["sub", "Kurangi (-)"], ["set", "Set (=)"]]); addI("Nilai:", "value", "number"); }
+      else if (ndAktif.type === "act_env") { addS("Cuaca:", "weather", [["keep", "Tetap"], ["rain", "Hujan"], ["clear", "Cerah"]]); addS("Waktu:", "timeOfDay", [["keep", "Tetap"], ["siang", "Siang"], ["sore", "Sore"], ["malam", "Malam"], ["neon", "Neon Night"]]); }
+      else if (ndAktif.type === "act_ui_vis") { addI("Nama ID Elemen UI:", "uiName"); addS("Aksi:", "action", [["show", "Tampilkan"], ["hide", "Sembunyikan"], ["toggle", "Toggle"]]); }
+      else if (ndAktif.type === "act_give_item") { addS("Jenis Hadiah:", "itemType", [["tool", "Buat Tool ke Tas"], ["acc", "Unlock Aksesori Avatar"]]); addI("Nama Tool / ID Aksesori:", "itemName"); addS("Bentuk Tool:", "bentuk", [["pedang", "Pedang"], ["tongkat", "Tongkat"], ["palu", "Palu"], ["pistol", "Blaster"], ["senter", "Senter"]]); addI("Warna Tool:", "warna", "color"); }
+      else if (ndAktif.type === "act_save_prog") { addS("Mode:", "mode", [["save", "Save Progress"], ["load", "Load Progress"]]); addI("Nama Slot:", "slot"); }
+      else if (ndAktif.type === "act_banner") { addI("Teks Banner:", "text"); addI("Durasi Tampil (detik):", "sec", "number"); addI("Warna Bingkai:", "color", "color"); }
+    } else if (ndAktif.type === "npc_dialogue") {
+      // Tambahan Mode Tanpa NPC, Auto-Close & Syarat Harga Opsi pada Dialogue Tree
+      addS("Gaya Kotak Dialog:", "dlgStyle", [["npc", "Dialog NPC (Normal)"], ["narrator", "Tanpa NPC (Narator / Sistem)"], ["radio", "Radio / Walkie-Talkie"]]);
+      addI("Auto-Close Detik (0 = manual):", "autoCloseSec", "number");
+      (d.choices || []).forEach((ch, idx) => {
+        addI("Syarat Uang Opsi " + (idx + 1) + " ($):", "reqMoney_" + idx, "number");
+      });
+    }
+  };
+  // =========================================================
+  // EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 3A)
+  // =========================================================
+  const _expOnceLocks = new Set();
+  const _expAndHits = new Map();
+  const _expTweens = Array.of();
+
+  function cariObjByNameExp(nama) {
+    if (!nama) return null;
+    const clean = String(nama).trim();
+    if (typeof daftarNpcPlot !== "undefined") {
+      const npc = daftarNpcPlot.find(n => n.nama === clean || n.id === clean);
+      if (npc && npc.mesh) return npc.mesh;
+    }
+    return typeof cariObjekBerdasarkanNama === "function" ? cariObjekBerdasarkanNama(clean) : null;
+  }
+
+  function tampilkanBannerNotif(teks, durasiSec, warna) {
+    let bn = document.getElementById("nl-top-banner");
+    if (!bn) {
+      bn = document.createElement("div");
+      bn.id = "nl-top-banner";
+      bn.style.cssText =
+        "position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:9px 18px;" +
+        "background:rgba(15,23,42,0.94);border:2px solid #38bdf8;border-radius:10px;" +
+        "color:#f8fafc;font-weight:700;font-size:13px;z-index:99996;pointer-events:none;" +
+        "box-shadow:0 10px 28px rgba(0,0,0,0.8);display:none;text-align:center;";
+      document.body.appendChild(bn);
+    }
+    bn.style.borderColor = warna || "#38bdf8";
+    bn.textContent = teks || "";
+    bn.style.display = "block";
+    clearTimeout(bn._tm);
+    bn._tm = setTimeout(() => { bn.style.display = "none"; }, Math.max(0.5, Number(durasiSec) || 3) * 1000);
+  }
+
+  window.jalankanRantaiEkspansi = function (graph, fromNodeId, portId = "out_0", depth = 0) {
+    if (!graph || depth > 30) return;
+    const wire = graph.wires.find(w => w.fromNode === fromNodeId && w.fromPort === portId);
+    if (!wire) return;
+    const nd = graph.nodes.find(n => n.id === wire.toNode);
+    if (!nd) return;
+    const d = nd.data || {};
+
+    if (!EXTRA_SPECS[nd.type] && nd.type !== "npc_dialogue") {
+      if (nd.cat === "condition") {
+        let ok = false;
+        if (nd.type === "check_var") {
+          const akt = d.scope === "uang" ? (typeof totalUang !== "undefined" ? totalUang : 0) : (d.scope === "global" ? (globalVars[d.varName] || 0) : (sceneVars[d.varName] || 0));
+          const tgt = d.value === "true" ? true : (d.value === "false" ? false : (!isNaN(Number(d.value)) && d.value !== "" ? Number(d.value) : d.value));
+          ok = d.op === ">=" ? Number(akt) >= Number(tgt) : (d.op === "<=" ? Number(akt) <= Number(tgt) : (d.op === "==" ? akt == tgt : akt != tgt));
+        } else if (nd.type === "check_dist") {
+          const t = cariObjByNameExp(d.targetName);
+          if (t && typeof player !== "undefined") ok = d.op === "<=" ? player.position.distanceTo(t.position) <= Number(d.radius) : player.position.distanceTo(t.position) > Number(d.radius);
+        } else if (nd.type === "check_obj") {
+          const t = cariObjByNameExp(d.targetName);
+          if (t) { const exp = d.expected === "true"; ok = d.prop === "visible" ? t.visible === exp : (d.prop === "anchored" ? !!t.userData.anchored === exp : !!t.userData.collision === exp); }
+        }
+        window.jalankanRantaiEkspansi(graph, nd.id, ok ? "out_0" : "out_1", depth + 1);
+      } else if (nd.cat === "action") {
+        if (nd.type === "act_transform") {
+          const o = cariObjByNameExp(d.targetName);
+          if (o) {
+            if (d.mode === "add_pos") { o.position.x += Number(d.x) || 0; o.position.y += Number(d.y) || 0; o.position.z += Number(d.z) || 0; }
+            else if (d.mode === "set_pos") o.position.set(Number(d.x) || 0, Number(d.y) || 0, Number(d.z) || 0);
+            else if (d.mode === "add_rot") { const deg = Math.PI / 180; o.rotation.x += (Number(d.x) || 0) * deg; o.rotation.y += (Number(d.y) || 0) * deg; o.rotation.z += (Number(d.z) || 0) * deg; }
+            else if (d.mode === "set_scale") o.scale.set(Math.max(0.1, Number(d.x) || 1), Math.max(0.1, Number(d.y) || 1), Math.max(0.1, Number(d.z) || 1));
+          }
+        } else if (nd.type === "act_appearance") {
+          const o = cariObjByNameExp(d.targetName);
+          if (o) {
+            if (d.visible === "show") o.visible = true; else if (d.visible === "hide") o.visible = false; else if (d.visible === "toggle") o.visible = !o.visible;
+            if (d.color && o.material) o.material.color.set(d.color);
+            if (d.collision === "true") o.userData.collision = true; else if (d.collision === "false") o.userData.collision = false;
+          }
+        } else if (nd.type === "act_var") {
+          const val = d.value === "true" ? true : (d.value === "false" ? false : (!isNaN(Number(d.value)) && d.value !== "" ? Number(d.value) : d.value));
+          if (d.scope === "uang" && typeof totalUang !== "undefined") {
+            totalUang = d.op === "add" ? totalUang + (Number(val) || 0) : (d.op === "sub" ? Math.max(0, totalUang - (Number(val) || 0)) : (Number(val) || 0));
+            if (typeof simpanUangKeBrowser === "function") simpanUangKeBrowser();
+          } else if (d.varName) {
+            const st = d.scope === "global" ? globalVars : sceneVars;
+            st[d.varName] = d.op === "add" ? (Number(st[d.varName]) || 0) + (Number(val) || 0) : (d.op === "sub" ? (Number(st[d.varName]) || 0) - (Number(val) || 0) : val);
+            if (d.scope === "global" && typeof simpanGlobalVars === "function") simpanGlobalVars();
+            if (typeof updateLeaderboardUI === "function") updateLeaderboardUI(true);
+          }
+        } else if (nd.type === "act_fx_anim") {
+          if (d.animName && typeof window.playAnim === "function") window.playAnim(d.animName.trim(), true);
+          if (Number(d.soundFreq) > 0 && typeof bunyiSynth === "function") bunyiSynth(Number(d.soundFreq), 0.18, "sine", 0.08);
+          if (d.explodeTarget && typeof buatLedakan === "function") { const t = cariObjByNameExp(d.explodeTarget); if (t) buatLedakan(t.position, 9); }
+          if (d.tpX !== "" && d.tpZ !== "" && typeof player !== "undefined") player.position.set(Number(d.tpX) || 0, Number(d.tpY) || 2, Number(d.tpZ) || 0);
+        } else if (nd.type === "act_spawn" && typeof taruhObjek === "function") {
+          taruhObjek(d.jenis || "part_block", Number(d.x) || 0, Number(d.z) || 0, { y: Number(d.y) || 2, warna: d.color || "#38bdf8", anchored: d.anchored !== false });
+        }
+        window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+      }
+      return;
+    }
+  // =========================================================
+  // EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 3B)
+  // =========================================================
+    if (nd.type === "check_random") {
+      const ok = Math.random() * 100 <= (Number(d.chance) || 50);
+      window.jalankanRantaiEkspansi(graph, nd.id, ok ? "out_0" : "out_1", depth + 1);
+    } else if (nd.type === "check_hp") {
+      const hp = typeof hpPemain !== "undefined" ? hpPemain : 100;
+      const val = Number(d.value) || 0;
+      const ok = d.op === ">=" ? hp >= val : (d.op === "<=" ? hp <= val : hp === val);
+      window.jalankanRantaiEkspansi(graph, nd.id, ok ? "out_0" : "out_1", depth + 1);
+    } else if (nd.type === "check_item") {
+      let punya = false;
+      if (d.itemType === "tool" && typeof daftarCustomTools !== "undefined") {
+        punya = daftarCustomTools.some(t => t.nama === d.itemName);
+      } else if (d.itemType === "acc" && typeof window.getOwnedAvatarItems === "function") {
+        punya = window.getOwnedAvatarItems().includes(d.itemName);
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, punya ? "out_0" : "out_1", depth + 1);
+    } else if (nd.type === "gate_and") {
+      const now = performance.now();
+      const rec = _expAndHits.get(nd.id) || { count: 0, ts: now };
+      if (now - rec.ts > (Number(d.timeoutSec) || 1.5) * 1000) rec.count = 0;
+      rec.count++;
+      rec.ts = now;
+      _expAndHits.set(nd.id, rec);
+      if (rec.count >= 2) {
+        _expAndHits.delete(nd.id);
+        window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+      }
+    } else if (nd.type === "act_wait") {
+      setTimeout(() => {
+        if (!(typeof modeDev !== "undefined" && modeDev)) {
+          window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+        }
+      }, Math.max(0.05, Number(d.sec) || 1) * 1000);
+    } else if (nd.type === "act_once") {
+      const lk = (plotAktifId || "def") + ":" + (d.lockId || nd.id);
+      if (!_expOnceLocks.has(lk)) {
+        _expOnceLocks.add(lk);
+        window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+      }
+    } else if (nd.type === "act_tween") {
+      const o = cariObjByNameExp(d.targetName);
+      if (o) {
+        const deg = Math.PI / 180;
+        const start = d.mode.includes("rot") ? o.rotation.clone() : (d.mode === "set_scale" ? o.scale.clone() : o.position.clone());
+        const end = start.clone();
+        if (d.mode === "add_pos") { end.x += Number(d.x) || 0; end.y += Number(d.y) || 0; end.z += Number(d.z) || 0; }
+        else if (d.mode === "set_pos") end.set(Number(d.x) || 0, Number(d.y) || 0, Number(d.z) || 0);
+        else if (d.mode === "add_rot") { end.x += (Number(d.x) || 0) * deg; end.y += (Number(d.y) || 0) * deg; end.z += (Number(d.z) || 0) * deg; }
+        else if (d.mode === "set_scale") end.set(Math.max(0.1, Number(d.x) || 1), Math.max(0.1, Number(d.y) || 1), Math.max(0.1, Number(d.z) || 1));
+        _expTweens.push({ obj: o, mode: d.mode, start, end, elapsed: 0, dur: Math.max(0.1, Number(d.durSec) || 1) });
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_hp") {
+      const val = Number(d.value) || 0;
+      if (d.target === "hp" && typeof hpPemain !== "undefined") {
+        hpPemain = d.op === "add" ? Math.min(100, hpPemain + val) : (d.op === "sub" ? Math.max(0, hpPemain - val) : val);
+      } else if (d.target === "stamina" && typeof staminaPemain !== "undefined") {
+        staminaPemain = d.op === "add" ? Math.min(100, staminaPemain + val) : (d.op === "sub" ? Math.max(0, staminaPemain - val) : val);
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_env") {
+      if (d.weather === "rain" && typeof toggleHujan === "function") toggleHujan(true);
+      else if (d.weather === "clear" && typeof toggleHujan === "function") toggleHujan(false);
+      if (d.timeOfDay !== "keep" && typeof setAtmosferScene === "function") setAtmosferScene(d.timeOfDay);
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_ui_vis" && typeof daftarGuiElements !== "undefined") {
+      const gEl = daftarGuiElements.find(x => x.nama === d.uiName);
+      if (gEl) {
+        gEl.hidden = d.action === "show" ? false : (d.action === "hide" ? true : !gEl.hidden);
+        if (typeof renderSemuaGuiDiLayar === "function") renderSemuaGuiDiLayar();
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_give_item") {
+      if (d.itemType === "acc" && typeof window.unlockAvatarAccessory === "function") {
+        window.unlockAvatarAccessory(d.itemName, d.itemName);
+      } else if (d.itemType === "tool" && typeof daftarCustomTools !== "undefined" && typeof normalisasiTool === "function") {
+        if (!daftarCustomTools.some(t => t.nama === d.itemName)) {
+          daftarCustomTools.push(normalisasiTool({ nama: d.itemName, bentuk: d.bentuk || "pedang", warna: d.warna || "#38bdf8" }));
+          if (typeof renderBackpackHotbar === "function") renderBackpackHotbar();
+        }
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_save_prog") {
+      const skey = "GTA_PLAYER_PROG_" + (plotAktifId || "def") + "_" + (d.slot || "slot1");
+      if (d.mode === "save") {
+        localStorage.setItem(skey, JSON.stringify({
+          uang: typeof totalUang !== "undefined" ? totalUang : 0,
+          vars: typeof sceneVars !== "undefined" ? sceneVars : {},
+          pos: typeof player !== "undefined" ? Array.of(player.position.x, player.position.y, player.position.z) : Array.of(0, 1.5, 0)
+        }));
+      } else {
+        try {
+          const p = JSON.parse(localStorage.getItem(skey) || "null");
+          if (p) {
+            if (typeof totalUang !== "undefined") { totalUang = p.uang; if (typeof simpanUangKeBrowser === "function") simpanUangKeBrowser(); }
+            if (typeof sceneVars !== "undefined") Object.assign(sceneVars, p.vars || {});
+            if (typeof player !== "undefined" && Array.isArray(p.pos)) player.position.set(p.pos.at(0), p.pos.at(1), p.pos.at(2));
+          }
+        } catch (e) {}
+      }
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "act_banner") {
+      tampilkanBannerNotif(d.text, d.sec, d.color);
+      window.jalankanRantaiEkspansi(graph, nd.id, "out_0", depth + 1);
+    } else if (nd.type === "npc_dialogue") {
+      bukaDialogueProUpgrade(graph, nd);
+    }
+  };
+  // =========================================================
+  // EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 4A)
+  // =========================================================
+  function bukaDialogueProUpgrade(graph, nd) {
+    let ui = document.getElementById("player-node-dialogue-ui");
+    if (!ui) {
+      ui = document.createElement("div");
+      ui.id = "player-node-dialogue-ui";
+      ui.className = "draggable-panel";
+      document.body.appendChild(ui);
+    }
+    const d = nd.data || {};
+    const styleMode = d.dlgStyle || "npc";
+    const borderCol = styleMode === "narrator" ? "#38bdf8" : (styleMode === "radio" ? "#10b981" : "#c084fc");
+
+    ui.style.cssText =
+      "position:fixed;bottom:14%;left:50%;transform:translateX(-50%);width:540px;max-width:92vw;" +
+      "background:rgba(15,23,42,0.95);border:2px solid " + borderCol + ";border-radius:14px;" +
+      "padding:14px 18px;color:#f8fafc;z-index:99995;display:flex;flex-direction:column;gap:10px;" +
+      "box-shadow:0 16px 45px rgba(0,0,0,0.88);";
+
+    if (d.animName && typeof window.playAnim === "function") window.playAnim(d.animName.trim(), true);
+
+    const headerTitle = styleMode === "narrator" ? "" : ("<b style='color:" + borderCol + ";'>" + (styleMode === "radio" ? "[RADIO] " : "") + (d.speaker || "NPC") + "</b>");
+    ui.innerHTML =
+      "<div style='display:flex;justify-content:space-between;align-items:center;'>" +
+        "<div>" + headerTitle + "</div>" +
+        "<button type='button' id='nl-dlg-x' style='width:auto;margin:0;padding:2px 8px;background:#334155;'>Tutup</button>" +
+      "</div>" +
+      "<div id='nl-dlg-typewriter' style='font-size:12.5px;line-height:1.45;min-height:20px;'></div>" +
+      "<div id='nl-dlg-btns' style='display:flex;gap:6px;flex-wrap:wrap;'></div>";
+
+    document.getElementById("nl-dlg-x").onclick = () => { ui.style.display = "none"; };
+
+    const fullText = String(d.text || "...");
+    const twEl = document.getElementById("nl-dlg-typewriter");
+    let charIdx = 0;
+    clearInterval(ui._twTimer);
+    ui._twTimer = setInterval(() => {
+      charIdx += 2;
+      if (twEl) twEl.textContent = fullText.slice(0, charIdx);
+      if (charIdx >= fullText.length) clearInterval(ui._twTimer);
+    }, 24);
+
+    clearTimeout(ui._autoCloseTm);
+    if (Number(d.autoCloseSec) > 0) {
+      ui._autoCloseTm = setTimeout(() => { ui.style.display = "none"; }, Number(d.autoCloseSec) * 1000);
+    }
+
+    const bw = document.getElementById("nl-dlg-btns");
+    const listChoices = Array.isArray(d.choices) ? d.choices : Array.of();
+    listChoices.forEach((ch, idx) => {
+      const reqUang = Number(d["reqMoney_" + idx]) || 0;
+      const uangSkrg = typeof totalUang !== "undefined" ? totalUang : 0;
+      const cukup = uangSkrg >= reqUang;
+
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = (ch.label || ("Opsi " + (idx + 1))) + (reqUang > 0 ? " ($" + reqUang + ")" : "");
+      b.disabled = !cukup;
+      b.style.cssText =
+        "width:auto;margin:0;padding:6px 12px;border-radius:8px;font-weight:700;" +
+        (cukup ? "background:linear-gradient(135deg,#6b21a8,#0284c7);color:#fff;" : "background:#334155;color:#64748b;cursor:not-allowed;");
+
+      b.onclick = () => {
+        if (!cukup) return;
+        if (reqUang > 0 && typeof totalUang !== "undefined") totalUang -= reqUang;
+        if (ch.rewardMoney && typeof totalUang !== "undefined") totalUang += Number(ch.rewardMoney) || 0;
+        if (typeof simpanUangKeBrowser === "function") simpanUangKeBrowser();
+        if (ch.varName && ch.varName.includes("=") && typeof sceneVars !== "undefined") {
+          const [vk, vv] = ch.varName.split("=");
+          sceneVars[vk.trim()] = vv.trim() === "true" ? true : (vv.trim() === "false" ? false : (!isNaN(Number(vv)) ? Number(vv) : vv.trim()));
+          if (typeof updateLeaderboardUI === "function") updateLeaderboardUI(true);
+        }
+        if (ch.accId && typeof window.unlockAvatarAccessory === "function") window.unlockAvatarAccessory(ch.accId.trim(), ch.accId.trim());
+        ui.style.display = "none";
+        window.jalankanRantaiEkspansi(graph, nd.id, "out_" + idx, 1);
+      };
+      bw.appendChild(b);
+    });
+  }
+  // =========================================================
+  // EKSPANSI NODE GDEVELOP-STYLE + DIALOGUE PRO (KOTAK 4B)
+  // =========================================================
+  document.addEventListener("click", e => {
+    if ((typeof modeDev !== "undefined" && modeDev) || !Array.isArray(window.daftarDialogGraph)) return;
+    const el = e.target.closest("[data-gui-id]");
+    if (!el || typeof daftarGuiElements === "undefined") return;
+    const gItem = daftarGuiElements.find(x => x.id === el.dataset.guiId);
+    const namaBtn = gItem ? String(gItem.nama || "").trim() : "";
+    if (!namaBtn) return;
+
+    window.daftarDialogGraph.forEach(g => {
+      if (g.aktif === false) return;
+      const nodes = Array.isArray(g.nodes) ? g.nodes : Array.of();
+      nodes.forEach(nd => {
+        if (nd.type === "on_ui_click" && String((nd.data && nd.data.uiName) || "").trim() === namaBtn) {
+          window.jalankanRantaiEkspansi(g, nd.id, "out_0", 0);
+        }
+      });
+    });
+  }, true);
+
+  const _rayClick3D = new THREE.Raycaster();
+  const _mouseClick3D = new THREE.Vector2();
+  window.addEventListener("mousedown", e => {
+    if ((typeof modeDev !== "undefined" && modeDev) || e.button !== 0 || e.target.tagName !== "CANVAS") return;
+    if (typeof camera === "undefined" || typeof semuaObjekKota === "undefined" || !Array.isArray(window.daftarDialogGraph)) return;
+
+    const adaNodeKlik3D = window.daftarDialogGraph.some(g => g.aktif !== false && g.nodes.some(n => n.type === "on_obj_click"));
+    if (!adaNodeKlik3D) return;
+
+    _mouseClick3D.x = (e.clientX / window.innerWidth) * 2 - 1;
+    _mouseClick3D.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    _rayClick3D.setFromCamera(_mouseClick3D, camera);
+    const hits = _rayClick3D.intersectObjects(semuaObjekKota, true);
+    if (!hits.length) return;
+
+    let hitObj = hits.at(0).object;
+    while (hitObj && !hitObj.userData.jenis && hitObj.parent) hitObj = hitObj.parent;
+    const hitName = hitObj ? (hitObj.userData.namaCustom || hitObj.userData.jenis) : "";
+    if (!hitName) return;
+
+    window.daftarDialogGraph.forEach(g => {
+      if (g.aktif === false) return;
+      g.nodes.filter(n => n.type === "on_obj_click").forEach(nd => {
+        const d = nd.data || {};
+        if (String(d.targetName || "").trim() !== hitName) return;
+        if (typeof player !== "undefined" && player.position.distanceTo(hitObj.position) > (Number(d.maxDist) || 12)) return;
+        window.jalankanRantaiEkspansi(g, nd.id, "out_0", 0);
+      });
+    });
+  });
+
+  let _prevInVeh = false;
+  let _hpLowFired = false;
+  let _lastPidExp = null;
+
+  setInterval(() => {
+    const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
+    if (pid !== _lastPidExp) {
+      _lastPidExp = pid;
+      _expOnceLocks.clear();
+      _hpLowFired = false;
+    }
+
+    for (let i = _expTweens.length - 1; i >= 0; i--) {
+      const tw = _expTweens[i];
+      tw.elapsed += 0.05;
+      const u = Math.min(1, tw.elapsed / tw.dur);
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      if (tw.mode.includes("rot")) {
+        tw.obj.rotation.set(
+          tw.start.x + (tw.end.x - tw.start.x) * ease,
+          tw.start.y + (tw.end.y - tw.start.y) * ease,
+          tw.start.z + (tw.end.z - tw.start.z) * ease
+        );
+      } else if (tw.mode === "set_scale") {
+        tw.obj.scale.lerpVectors(tw.start, tw.end, ease);
+      } else {
+        tw.obj.position.lerpVectors(tw.start, tw.end, ease);
+      }
+      if (u >= 1) _expTweens.splice(i, 1);
+    }
+
+    if ((typeof modeDev !== "undefined" && modeDev) || !pid || !Array.isArray(window.daftarDialogGraph)) return;
+
+    const inVeh = (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan) || (typeof diDalamMobil !== "undefined" && diDalamMobil);
+    const vehChanged = inVeh !== _prevInVeh;
+    _prevInVeh = inVeh;
+
+    window.daftarDialogGraph.forEach(g => {
+      if (g.aktif === false) return;
+      g.nodes.forEach(nd => {
+        const d = nd.data || {};
+        if (nd.type === "on_hp_low" && typeof hpPemain !== "undefined") {
+          const low = hpPemain <= (Number(d.threshold) || 0);
+          if (low && !_hpLowFired) { _hpLowFired = true; window.jalankanRantaiEkspansi(g, nd.id, "out_0", 0); }
+          else if (!low) _hpLowFired = false;
+        } else if (nd.type === "on_vehicle" && vehChanged) {
+          if ((d.state === "enter" && inVeh) || (d.state === "exit" && !inVeh)) {
+            window.jalankanRantaiEkspansi(g, nd.id, "out_0", 0);
+          }
+        }
+      });
+    });
+  }, 50);
+})();
+// =========================================================
+// PATCH FINAL: FIX TOMBOL HAPUS NODE (X) & AKTIFKAN EKSPANSI
+// =========================================================
+(function fixTombolHapusDanEkspansiNode() {
+  // 1. Perbaiki klik tombol 'x' pada kartu node agar tidak tertelan drag header
+  document.addEventListener("pointerdown", e => {
+    const btnDel = e.target.closest("[data-del-nd]");
+    if (!btnDel) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+
+    const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+    if (!g) return;
+    const id = btnDel.getAttribute("data-del-nd");
+    g.nodes = (g.nodes || []).filter(x => x.id !== id);
+    g.wires = (g.wires || []).filter(w => w.fromNode !== id && w.toNode !== id);
+    if (typeof window.simpanDialogGraphs === "function") window.simpanDialogGraphs();
+    if (typeof window.renderDialogueNodeCanvas === "function") window.renderDialogueNodeCanvas();
+  }, true);
+
+  // 2. Pastikan seluruh opsi dropdown ekspansi selalu terpasang saat jendela dibuka
+  const _prevBuka = window.bukaDialogueNodeEditor;
+  window.bukaDialogueNodeEditor = function () {
+    if (typeof _prevBuka === "function") _prevBuka();
+    const selMap = {
+      "nl-add-ev": [["on_ui_click", "Klik Tombol UI"], ["on_obj_click", "Klik Objek 3D"], ["on_hp_low", "HP Pemain <= X"], ["on_vehicle", "Naik/Turun Kendaraan"]],
+      "nl-add-cd": [["check_random", "Peluang Acak (%)"], ["check_hp", "Cek HP Pemain"], ["check_item", "Punya Tool/Aksesori"], ["gate_and", "Gerbang AND (2 Input)"]],
+      "nl-add-ac": [["act_wait", "Wait / Tunggu (Detik)"], ["act_once", "Trigger Once (1x)"], ["act_tween", "Smooth Tween Objek"], ["act_hp", "Ubah HP / Stamina"], ["act_env", "Ubah Cuaca & Waktu"], ["act_ui_vis", "Tampil/Sembunyi UI"], ["act_give_item", "Beri Tool / Aksesori"], ["act_save_prog", "Save / Load Progress"], ["act_banner", "Banner Notifikasi"]]
+    };
+    Object.keys(selMap).forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      selMap[id].forEach(p => {
+        if (!el.querySelector("option[value='" + p[0] + "']")) {
+          const o = document.createElement("option");
+          o.value = p[0];
+          o.textContent = p[1];
+          el.appendChild(o);
+        }
+      });
+    });
+  };
+
+  // 3. Pastikan semua Event bawaan (Jarak, Tombol, Start, Timer, Saklar) juga meneruskan ke rantai ekspansi
+  if (typeof window.jalankanRantaiEkspansi === "function") {
+    window.addEventListener("keydown", e => {
+      if ((typeof modeDev !== "undefined" && modeDev) || !plotAktifId) return;
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      (window.daftarDialogGraph || []).forEach(g => {
+        if (g.aktif === false) return;
+        (g.nodes || []).filter(n => n.type === "on_key").forEach(nd => {
+          const d = nd.data || {};
+          if ((d.keyCode || "KeyF").toLowerCase() === e.code.toLowerCase()) {
+            window.jalankanRantaiEkspansi(g, nd.id, "out_0", 0);
+          }
+        });
+      });
+    });
+  }
+})();
+// =========================================================
+// PENGAKTIF INSPECTOR & EKSEKUTOR 17 NODE BARU (TEMPEL PALING BAWAH)
+// =========================================================
+(function aktifkanFull17NodeBaru() {
+  const _renderLama = window.renderDialogueNodeCanvas;
+  window.renderDialogueNodeCanvas = function () {
+    if (typeof _renderLama === "function") _renderLama();
+    const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+    const box = document.getElementById("nl-inspector");
+    const sel = document.querySelector(".nl-card.sel");
+    if (!g || !box || !sel) return;
+
+    const nd = g.nodes.find(n => n.id === sel.dataset.nodeId);
+    if (!nd) return;
+    const d = nd.data || {};
+    const titleCard = sel.querySelector(".nl-chead span");
+
+    const setField = (judul, listFields) => {
+      if (titleCard) titleCard.textContent = judul;
+      box.innerHTML = "<b style='color:#facc15;'>" + judul + "</b>";
+      listFields.forEach(f => {
+        const w = document.createElement("label");
+        w.style.cssText = "display:grid;gap:2px;font-size:10.5px;color:#cbd5e1;";
+        w.innerHTML = "<span>" + f[0] + "</span>" + (f[2] === "sel"
+          ? "<select style='margin:0;'>" + f[3].map(o => "<option value='" + o[0] + "'" + (String(d[f[1]]) === String(o[0]) ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>"
+          : "<input type='" + (f[2] || "text") + "' step='0.1' value='" + (d[f[1]] ?? "") + "' style='margin:0;'>");
+        const ctrl = w.querySelector("input,select");
+        ctrl.oninput = ctrl.onchange = e => {
+          d[f[1]] = f[2] === "number" ? (parseFloat(e.target.value) || 0) : e.target.value;
+          if (typeof window.simpanDialogGraphs === "function") window.simpanDialogGraphs();
+        };
+        box.appendChild(w);
+      });
+    };
+
+    if (nd.type === "on_ui_click") setField("Ev: Klik Tombol UI", [["Nama ID Tombol UI:", "uiName"]]);
+    else if (nd.type === "on_obj_click") setField("Ev: Klik Objek 3D", [["Nama Objek 3D:", "targetName"], ["Jarak Maks (m):", "maxDist", "number"]]);
+    else if (nd.type === "on_hp_low") setField("Ev: HP Pemain <= X", [["Batas HP:", "threshold", "number"]]);
+    else if (nd.type === "on_vehicle") setField("Ev: Kendaraan", [["Kondisi:", "state", "sel", [["enter", "Saat Naik"], ["exit", "Saat Turun"]]]]);
+    else if (nd.type === "check_random") setField("Cek: Peluang Acak %", [["Persentase True (1-100):", "chance", "number"]]);
+    else if (nd.type === "check_hp") setField("Cek: HP Pemain", [["Operator:", "op", "sel", [[">=", ">="], ["<=", "<="], ["==", "=="]]], ["Nilai HP:", "value", "number"]]);
+    else if (nd.type === "check_item") setField("Cek: Tool / Aksesori", [["Jenis:", "itemType", "sel", [["tool", "Tool di Tas"], ["acc", "Aksesori Avatar"]]], ["Nama Tool / ID Acc:", "itemName"]]);
+    else if (nd.type === "gate_and") setField("Logika: AND", [["Timeout Sinkron (s):", "timeoutSec", "number"]]);
+    else if (nd.type === "act_wait") setField("Flow: Wait / Tunggu", [["Durasi Tunggu (detik):", "sec", "number"]]);
+    else if (nd.type === "act_once") setField("Flow: Trigger Once", [["ID Kunci Unik:", "lockId"]]);
+    else if (nd.type === "act_tween") setField("Act: Smooth Tween", [["Nama Objek 3D:", "targetName"], ["Mode:", "mode", "sel", [["add_pos", "Geser Halus (+XYZ)"], ["set_pos", "Ke Koordinat"], ["add_rot", "Putar Halus (+Deg)"], ["set_scale", "Ubah Skala"]]], ["Target X:", "x", "number"], ["Target Y:", "y", "number"], ["Target Z:", "z", "number"], ["Durasi (detik):", "durSec", "number"]]);
+    else if (nd.type === "act_hp") setField("Act: Ubah HP/Stamina", [["Target:", "target", "sel", [["hp", "HP Pemain"], ["stamina", "Stamina"]]], ["Operasi:", "op", "sel", [["add", "Tambah (+)"], ["sub", "Kurangi (-)"], ["set", "Set (=)"]]], ["Nilai:", "value", "number"]]);
+    else if (nd.type === "act_env") setField("Act: Cuaca & Waktu", [["Cuaca:", "weather", "sel", [["keep", "Tetap"], ["rain", "Hujan"], ["clear", "Cerah"]]], ["Waktu:", "timeOfDay", "sel", [["keep", "Tetap"], ["siang", "Siang"], ["sore", "Sore"], ["malam", "Malam"], ["neon", "Neon Night"]]]]);
+    else if (nd.type === "act_ui_vis") setField("Act: Tampil/Sembunyi UI", [["Nama ID UI:", "uiName"], ["Aksi:", "action", "sel", [["show", "Tampilkan"], ["hide", "Sembunyikan"], ["toggle", "Toggle"]]]]);
+    else if (nd.type === "act_give_item") setField("Act: Beri Tool/Aksesori", [["Jenis:", "itemType", "sel", [["tool", "Tool Baru ke Tas"], ["acc", "Aksesori Avatar"]]], ["Nama Tool / ID Acc:", "itemName"], ["Bentuk Tool:", "bentuk", "sel", [["pedang", "Pedang"], ["tongkat", "Tongkat"], ["palu", "Palu"], ["pistol", "Blaster"], ["senter", "Senter"]]], ["Warna:", "warna", "color"]]);
+    else if (nd.type === "act_save_prog") setField("Act: Save/Load Progress", [["Mode:", "mode", "sel", [["save", "Save Progress"], ["load", "Load Progress"]]], ["Nama Slot:", "slot"]]);
+    else if (nd.type === "act_banner") setField("Act: Banner Notifikasi", [["Teks Pengumuman:", "text"], ["Durasi (detik):", "sec", "number"], ["Warna:", "color", "color"]]);
+  };
+})();
+// =========================================================
+// PENYAMBUNG FINAL: TAMPILKAN 17 FITUR BARU DI DROPDOWN & CANVAS
+// =========================================================
+(function sambungkan17FiturBaruKeUI() {
+  const TAMBAHAN_DROPDOWN = {
+    "nl-add-ev": [
+      ["on_ui_click", "Klik Tombol UI"],
+      ["on_obj_click", "Klik Objek 3D"],
+      ["on_hp_low", "HP Pemain <= X"],
+      ["on_vehicle", "Naik/Turun Kendaraan"]
+    ],
+    "nl-add-cd": [
+      ["check_random", "Peluang Acak (%)"],
+      ["check_hp", "Cek HP Pemain"],
+      ["check_item", "Punya Tool/Aksesori"],
+      ["gate_and", "Gerbang AND (2 Input)"]
+    ],
+    "nl-add-ac": [
+      ["act_wait", "Wait / Tunggu (Detik)"],
+      ["act_once", "Trigger Once (1x)"],
+      ["act_tween", "Smooth Tween Objek"],
+      ["act_hp", "Ubah HP / Stamina"],
+      ["act_env", "Ubah Cuaca & Waktu"],
+      ["act_ui_vis", "Tampil/Sembunyi UI"],
+      ["act_give_item", "Beri Tool / Aksesori"],
+      ["act_save_prog", "Save / Load Progress"],
+      ["act_banner", "Banner Notifikasi"]
+    ]
+  };
+
+  function isiOpsiTambahan() {
+    Object.keys(TAMBAHAN_DROPDOWN).forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      TAMBAHAN_DROPDOWN[id].forEach(pair => {
+        if (!sel.querySelector("option[value='" + pair[0] + "']")) {
+          const opt = document.createElement("option");
+          opt.value = pair[0];
+          opt.textContent = pair[1];
+          sel.appendChild(opt);
+        }
+      });
+    });
+  }
+
+  // Pantau saat modal Node & Dialog dibuka, langsung isi dropdown-nya
+  const _bukaAsli = window.bukaDialogueNodeEditor;
+  window.bukaDialogueNodeEditor = function () {
+    if (typeof _bukaAsli === "function") _bukaAsli();
+    isiOpsiTambahan();
+  };
+
+  // Pastikan node baru langsung punya data default & ter-render rapi
+  const _renderAsli = window.renderDialogueNodeCanvas;
+  window.renderDialogueNodeCanvas = function () {
+    isiOpsiTambahan();
+    const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+    if (g && Array.isArray(g.nodes)) {
+      g.nodes.forEach(nd => {
+        if (!nd.data) nd.data = {};
+        if (!Array.isArray(nd.outputs) || nd.outputs.length === 0) {
+          nd.outputs = (nd.type === "check_random" || nd.type === "check_hp" || nd.type === "check_item")
+            ? [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }]
+            : [{ id: "out_0", label: "Next" }];
+        }
+        if (nd.type.startsWith("on_")) nd.cat = "event";
+        else if (nd.type.startsWith("check_") || nd.type === "gate_and") nd.cat = "condition";
+        else if (nd.type.startsWith("act_")) nd.cat = "action";
+      });
+    }
+    if (typeof _renderAsli === "function") _renderAsli();
+  };
+})();
+// =========================================================
+// PATCH TOTAL: GABUNGKAN SEMUA 17 NODE BARU KE KATALOG & UI
+// =========================================================
+(function gabungSemuaNodeBaruKeStudio() {
+  const EXTRA_NODES = {
+    on_ui_click: { cat: "event", title: "Ev: Klik Tombol UI", defData: { uiName: "BUTTON_1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_obj_click: { cat: "event", title: "Ev: Klik Objek 3D", defData: { targetName: "Pintu1", maxDist: 10 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_hp_low: { cat: "event", title: "Ev: HP Pemain <= X", defData: { threshold: 0 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    on_vehicle: { cat: "event", title: "Ev: Naik/Turun Kendaraan", defData: { state: "enter" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    check_random: { cat: "condition", title: "Cek: Peluang Acak (%)", defData: { chance: 50 }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    check_hp: { cat: "condition", title: "Cek: HP Pemain", defData: { op: ">=", value: 50 }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    check_item: { cat: "condition", title: "Cek: Punya Tool/Aksesori", defData: { itemType: "tool", itemName: "Pedang" }, defOutputs: [{ id: "out_0", label: "True" }, { id: "out_1", label: "False" }] },
+    gate_and: { cat: "condition", title: "Logika: AND (2 Syarat)", defData: { timeoutSec: 1.5 }, defOutputs: [{ id: "out_0", label: "Both True" }] },
+    act_wait: { cat: "action", title: "Flow: Wait / Tunggu (s)", defData: { sec: 2.0 }, defOutputs: [{ id: "out_0", label: "After" }] },
+    act_once: { cat: "action", title: "Flow: Trigger Once", defData: { lockId: "once_1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_tween: { cat: "action", title: "Act: Smooth Tween Objek", defData: { targetName: "Pintu1", mode: "add_pos", x: 0, y: 4, z: 0, durSec: 1.2 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_hp: { cat: "action", title: "Act: Ubah HP / Stamina", defData: { target: "hp", op: "add", value: 25 }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_env: { cat: "action", title: "Act: Cuaca & Waktu", defData: { weather: "keep", timeOfDay: "keep" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_ui_vis: { cat: "action", title: "Act: Tampil/Sembunyi UI", defData: { uiName: "HUD_1", action: "toggle" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_give_item: { cat: "action", title: "Act: Beri Tool/Aksesori", defData: { itemType: "tool", itemName: "Pedang Sakti", bentuk: "pedang", warna: "#38bdf8" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_save_prog: { cat: "action", title: "Act: Save/Load Progress", defData: { mode: "save", slot: "slot1" }, defOutputs: [{ id: "out_0", label: "Next" }] },
+    act_banner: { cat: "action", title: "Act: Banner Notifikasi", defData: { text: "Misi Baru Dimulai!", sec: 3.5, color: "#38bdf8" }, defOutputs: [{ id: "out_0", label: "Next" }] }
+  };
+
+  function perbaruiDropdownDanHandler() {
+    const mapDrop = {
+      "nl-add-ev": [["on_ui_click", "Klik Tombol UI"], ["on_obj_click", "Klik Objek 3D"], ["on_hp_low", "HP Pemain <= X"], ["on_vehicle", "Naik/Turun Kendaraan"]],
+      "nl-add-cd": [["check_random", "Peluang Acak (%)"], ["check_hp", "Cek HP Pemain"], ["check_item", "Punya Tool/Aksesori"], ["gate_and", "Gerbang AND (2 Input)"]],
+      "nl-add-ac": [["act_wait", "Wait / Tunggu (Detik)"], ["act_once", "Trigger Once (1x)"], ["act_tween", "Smooth Tween Objek"], ["act_hp", "Ubah HP / Stamina"], ["act_env", "Ubah Cuaca & Waktu"], ["act_ui_vis", "Tampil/Sembunyi UI"], ["act_give_item", "Beri Tool / Aksesori"], ["act_save_prog", "Save / Load Progress"], ["act_banner", "Banner Notifikasi"]]
+    };
+
+    Object.keys(mapDrop).forEach(selId => {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      mapDrop[selId].forEach(pair => {
+        if (!sel.querySelector("option[value='" + pair[0] + "']")) {
+          const opt = document.createElement("option");
+          opt.value = pair[0];
+          opt.textContent = pair[1];
+          sel.appendChild(opt);
+        }
+      });
+
+      // Tangkap pilihan node baru sebelum handler bawaan berjalan
+      if (!sel.dataset.extraHooked) {
+        sel.dataset.extraHooked = "1";
+        sel.addEventListener("change", e => {
+          const key = e.target.value;
+          const spec = EXTRA_NODES[key];
+          if (!spec) return;
+          e.stopImmediatePropagation();
+          e.target.value = "";
+          const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+          if (!g) return;
+          g.nodes.push({
+            id: "nd_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+            cat: spec.cat,
+            type: key,
+            x: 160 + Math.round(Math.random() * 60),
+            y: 120 + Math.round(Math.random() * 60),
+            data: JSON.parse(JSON.stringify(spec.defData)),
+            outputs: JSON.parse(JSON.stringify(spec.defOutputs))
+          });
+          if (typeof window.simpanDialogGraphs === "function") window.simpanDialogGraphs();
+          if (typeof window.renderDialogueNodeCanvas === "function") window.renderDialogueNodeCanvas();
+        }, true);
+      }
+    });
+  }
+
+  // Jalankan segera dan setiap kali modal studio muncul di layar
+  setInterval(() => {
+    const modal = document.getElementById("node-logic-studio-modal");
+    if (modal && getComputedStyle(modal).display !== "none") {
+      perbaruiDropdownDanHandler();
+    }
+  }, 300);
+})();
 
   // =========================================================
   // VISUAL NODE + EVENT SHEET & DIALOGUE STUDIO (KOTAK 3/6)

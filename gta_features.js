@@ -2408,3 +2408,33 @@ loopGtaFeatures();
     });
   };
 })();
+// =========================================================
+// PATCH: MOTOR 2-RODA CORNER LEANING & WHEELIE PRO
+// =========================================================
+(function initMotorLeaningPro() {
+  if (typeof updateFisikaKendaraanSmooth !== "function") return;
+  const _asliFisikaMotor = updateFisikaKendaraanSmooth;
+
+  updateFisikaKendaraanSmooth = function (r, kontrol, dt) {
+    _asliFisikaMotor(r, kontrol, dt);
+    if (!r || r.rusak || r.bisaTerbang) return;
+
+    // Deteksi otomatis mode motor jika jumlah roda tepat 2
+    if (Array.isArray(r.daftarRoda) && r.daftarRoda.length === 2) {
+      const spd = Math.abs(r.speedSigned || 0);
+      const faktorKecepatan = Math.min(1, spd / 12);
+
+      // Corner Leaning: Miring ke dalam hingga ~28 derajat (0.48 rad) saat belok
+      const targetLean = -r.steerAngle * 0.48 * faktorKecepatan;
+      r.roll = damp(r.roll, (r.terrainRoll || 0) + targetLean, 9, dt);
+
+      // Wheelie: Angkat ban depan saat akselerasi + Shift (Nitro)
+      const lagiWheelie = kontrol && keys["KeyW"] && keys["ShiftLeft"] && spd > 5;
+      const targetWheelie = lagiWheelie ? 0.28 : 0;
+      r.pitch = damp(r.pitch, (r.terrainPitch || 0) + targetWheelie, 7, dt);
+
+      r.bodyPivot.rotation.z = r.roll;
+      r.bodyPivot.rotation.x = r.pitch;
+    }
+  };
+})();

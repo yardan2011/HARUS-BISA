@@ -963,6 +963,136 @@
     }
   }, 300);
 })();
+// =========================================================
+// UNIVERSAL INSPECTOR: SEMUA EVENT TRIGGER & TARGET PICKER
+// =========================================================
+(function universalEventAndTargetInspector() {
+  function kumpulkanDaftarTargetPlot() {
+    const hasil = [];
+    if (typeof daftarNpcPlot !== "undefined" && Array.isArray(daftarNpcPlot)) {
+      daftarNpcPlot.forEach(n => { if (n.nama) hasil.push(n.nama); });
+    }
+    if (typeof semuaObjekKota !== "undefined" && Array.isArray(semuaObjekKota)) {
+      semuaObjekKota.forEach(m => {
+        const nm = m.userData.namaCustom || m.userData.jenis;
+        if (nm && !hasil.includes(nm)) hasil.push(nm);
+      });
+    }
+    return hasil;
+  }
+
+  function kumpulkanDaftarUIPlot() {
+    if (typeof daftarGuiElements === "undefined" || !Array.isArray(daftarGuiElements)) return [];
+    return daftarGuiElements.map(g => g.nama).filter(Boolean);
+  }
+
+  function kumpulkanDaftarAnimPlot() {
+    if (typeof daftarAnim === "undefined" || !Array.isArray(daftarAnim)) return [];
+    return daftarAnim.map(a => a.nama).filter(Boolean);
+  }
+
+  document.addEventListener("pointerdown", e => {
+    const card = e.target.closest(".nl-card");
+    if (!card || e.target.closest("[data-del-nd]")) return;
+
+    setTimeout(() => {
+      const g = typeof window.getGraphAktif === "function" ? window.getGraphAktif() : null;
+      const box = document.getElementById("nl-inspector");
+      if (!g || !box) return;
+      const nd = g.nodes.find(n => n.id === card.dataset.nodeId);
+      if (!nd) return;
+      if (!nd.data) nd.data = {};
+      const d = nd.data;
+
+      // Daftar spesifikasi lengkap untuk SEMUA Event Trigger + Node Baru
+      const ALL_EVENT_FORMS = {
+        on_proximity: { title: "Ev: Jarak / Sentuh NPC & Objek", fields: [["Target NPC / Objek:", "targetName", "target"], ["Radius Deteksi (m):", "radius", "number"], ["Mode Trigger:", "triggerMode", "sel", [["enter", "Sekali Masuk Area"], ["stay", "Terus Selama Dekat"]]]] },
+        on_key: { title: "Ev: Tekan Tombol Keyboard", fields: [["Kode Tombol (KeyF, KeyE, Space):", "keyCode", "text"], ["Wajib Dekat Target (kosong = bebas):", "targetName", "target"], ["Radius Maksimal (m):", "radius", "number"]] },
+        on_start: { title: "Ev: Mulai Plot (On Start)", fields: [["Jeda Waktu Mulai (detik):", "delaySec", "number"]] },
+        on_timer: { title: "Ev: Timer Berulang (Loop)", fields: [["Interval Ulang (detik):", "intervalSec", "number"]] },
+        on_switch: { title: "Ev: Saklar / Tombol 3D", fields: [["Nama Saklar / Push Button:", "switchName", "target"], ["Kondisi:", "mode", "sel", [["on", "Saat Menyala (ON)"], ["off", "Saat Mati (OFF)"]]]] },
+        on_obj_click: { title: "Ev: Klik Objek 3D", fields: [["Nama Objek 3D:", "targetName", "target"], ["Jarak Maks Klik (m):", "maxDist", "number"]] },
+        on_ui_click: { title: "Ev: Klik Tombol UI", fields: [["Nama ID Tombol UI:", "uiName", "ui"]] },
+        on_hp_low: { title: "Ev: HP Pemain <= X", fields: [["Batas HP (0 = Mati):", "threshold", "number"]] },
+        on_vehicle: { title: "Ev: Naik / Turun Kendaraan", fields: [["Kondisi:", "state", "sel", [["enter", "Saat Naik Kursi"], ["exit", "Saat Turun"]]]] },
+        check_random: { title: "Cek: Peluang Acak (%)", fields: [["Persentase True (1-100):", "chance", "number"]] },
+        check_hp: { title: "Cek: HP Pemain", fields: [["Operator:", "op", "sel", [[">=", ">="], ["<=", "<="], ["==", "=="]]], ["Nilai HP:", "value", "number"]] },
+        check_item: { title: "Cek: Punya Tool / Aksesori", fields: [["Jenis:", "itemType", "sel", [["tool", "Tool di Tas"], ["acc", "Aksesori Avatar"]]], ["Nama Tool / ID Aksesori:", "itemName", "text"]] },
+        gate_and: { title: "Logika: AND (2 Input)", fields: [["Timeout Sinkron (detik):", "timeoutSec", "number"]] },
+        act_wait: { title: "Flow: Wait / Tunggu (s)", fields: [["Tunggu Selama (detik):", "sec", "number"]] },
+        act_once: { title: "Flow: Trigger Once (1x)", fields: [["ID Kunci Unik:", "lockId", "text"]] },
+        act_tween: { title: "Act: Smooth Tween Objek", fields: [["Nama Objek 3D:", "targetName", "target"], ["Mode:", "mode", "sel", [["add_pos", "Geser Halus (+XYZ)"], ["set_pos", "Ke Koordinat"], ["add_rot", "Putar Halus (+Deg)"], ["set_scale", "Ubah Skala"]]], ["Target X:", "x", "number"], ["Target Y:", "y", "number"], ["Target Z:", "z", "number"], ["Durasi (detik):", "durSec", "number"]] },
+        act_hp: { title: "Act: Ubah HP / Stamina", fields: [["Target:", "target", "sel", [["hp", "HP Pemain"], ["stamina", "Stamina"]]], ["Operasi:", "op", "sel", [["add", "Tambah (+)"], ["sub", "Kurangi (-)"], ["set", "Set (=)"]]], ["Nilai:", "value", "number"]] },
+        act_env: { title: "Act: Cuaca & Waktu", fields: [["Cuaca:", "weather", "sel", [["keep", "Tetap"], ["rain", "Hujan"], ["clear", "Cerah"]]], ["Waktu:", "timeOfDay", "sel", [["keep", "Tetap"], ["siang", "Siang"], ["sore", "Sore"], ["malam", "Malam"], ["neon", "Neon Night"]]]] },
+        act_ui_vis: { title: "Act: Tampil / Sembunyi UI", fields: [["Nama ID Elemen UI:", "uiName", "ui"], ["Aksi:", "action", "sel", [["show", "Tampilkan"], ["hide", "Sembunyikan"], ["toggle", "Toggle"]]]] },
+        act_give_item: { title: "Act: Beri Tool / Aksesori", fields: [["Jenis:", "itemType", "sel", [["tool", "Tool Baru ke Tas"], ["acc", "Aksesori Avatar"]]], ["Nama Tool / ID Acc:", "itemName", "text"], ["Bentuk Tool:", "bentuk", "sel", [["pedang", "Pedang"], ["tongkat", "Tongkat"], ["palu", "Palu"], ["pistol", "Blaster"], ["senter", "Senter"]]], ["Warna:", "warna", "color"]] },
+        act_save_prog: { title: "Act: Save / Load Progress", fields: [["Mode:", "mode", "sel", [["save", "Save Progress"], ["load", "Load Progress"]]], ["Nama Slot:", "slot", "text"]] },
+        act_banner: { title: "Act: Banner Notifikasi", fields: [["Teks Pengumuman:", "text", "text"], ["Durasi (detik):", "sec", "number"], ["Warna Bingkai:", "color", "color"]] }
+      };
+
+      const spec = ALL_EVENT_FORMS[nd.type];
+      if (!spec) return;
+
+      const titleEl = card.querySelector(".nl-chead span");
+      if (titleEl) titleEl.textContent = spec.title;
+      box.innerHTML = "<b style='color:#facc15;'>" + spec.title + "</b>";
+
+      spec.fields.forEach(f => {
+        const [label, key, tipe, opts] = f;
+        const wrap = document.createElement("label");
+        wrap.style.cssText = "display:grid;gap:2px;font-size:10.5px;color:#cbd5e1;";
+        wrap.innerHTML = "<span>" + label + "</span>";
+
+        const updateVal = val => {
+          d[key] = tipe === "number" ? (parseFloat(val) || 0) : val;
+          if (typeof window.simpanDialogGraphs === "function") window.simpanDialogGraphs();
+          const desc = card.querySelector(".nl-desc");
+          if (desc) desc.textContent = Object.keys(d).map(k => k + ":" + d[k]).slice(0, 2).join(" | ");
+        };
+
+        if (tipe === "sel") {
+          const s = document.createElement("select");
+          s.style.margin = "0";
+          opts.forEach(o => {
+            const op = document.createElement("option");
+            op.value = o[0];
+            op.textContent = o[1];
+            if (String(d[key]) === String(o[0])) op.selected = true;
+            s.appendChild(op);
+          });
+          s.onchange = ev => updateVal(ev.target.value);
+          wrap.appendChild(s);
+        } else {
+          const inp = document.createElement("input");
+          inp.type = tipe === "number" ? "number" : (tipe === "color" ? "color" : "text");
+          inp.step = "0.1";
+          inp.value = d[key] !== undefined ? d[key] : "";
+          inp.style.margin = "0";
+          inp.oninput = ev => updateVal(ev.target.value);
+          wrap.appendChild(inp);
+
+          // Jika tipe adalah "target" atau "ui", tambahkan dropdown cepat dari objek/NPC/UI yang ada di plot!
+          if (tipe === "target" || tipe === "ui") {
+            const saran = tipe === "target" ? kumpulkanDaftarTargetPlot() : kumpulkanDaftarUIPlot();
+            if (saran.length > 0) {
+              const pick = document.createElement("select");
+              pick.style.cssText = "margin:2px 0 0 0;padding:2px 4px;font-size:10px;background:#1e293b;color:#38bdf8;";
+              pick.innerHTML = "<option value=''>-- Pilih Cepat dari Plot --</option>" +
+                saran.map(nm => "<option value='" + nm + "'>" + nm + "</option>").join("");
+              pick.onchange = ev => {
+                if (!ev.target.value) return;
+                inp.value = ev.target.value;
+                updateVal(ev.target.value);
+              };
+              wrap.appendChild(pick);
+            }
+          }
+        }
+        box.appendChild(wrap);
+      });
+    }, 25);
+  }, true);
+})();
 
   // =========================================================
   // VISUAL NODE + EVENT SHEET & DIALOGUE STUDIO (KOTAK 3/6)

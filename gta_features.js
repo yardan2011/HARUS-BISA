@@ -2438,3 +2438,31 @@ loopGtaFeatures();
     }
   };
 })();
+// =========================================================
+// PATCH: PEMAIN & NPC YANG BERDIRI DI BAK MOBIL IKUT TERBAWA
+// =========================================================
+(function initPassengerPlatformCarry() {
+  const _rayBak = new THREE.Raycaster();
+  const _down = new THREE.Vector3(0, -1, 0);
+
+  setInterval(() => {
+    if ((typeof modeDev !== "undefined" && modeDev) || typeof daftarRakitan === "undefined" || !daftarRakitan.length) return;
+    if (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan) return;
+    if (typeof player === "undefined") return;
+
+    // Cek apakah pemain berdiri tepat di atas blok salah satu kendaraan yang sedang jalan
+    _rayBak.set(new THREE.Vector3(player.position.x, player.position.y + 0.5, player.position.z), _down);
+    _rayBak.far = 2.4;
+
+    for (let i = 0; i < daftarRakitan.length; i++) {
+      const r = daftarRakitan[i];
+      const kena = _rayBak.intersectObjects(r.blok, true);
+      if (kena.length > 0) {
+        // Geser posisi pemain mengikuti kecepatan mobil (vel.x, vel.z)
+        player.position.x += r.vel.x * 0.016;
+        player.position.z += r.vel.z * 0.016;
+        break;
+      }
+    }
+  }, 16);
+})();

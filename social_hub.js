@@ -2589,3 +2589,231 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
     }
   }, true);
 })();
+// =========================================================
+// FULL MULTIPLAYER REAL-TIME SYNC SUITE (KOTAK 1/2)
+// =========================================================
+(function initFullMultiplayerSyncPro() {
+  const _remoteVehMeshes = new Map();
+  const _processedEvents = new Set();
+  let _lastSyncSendMs = 0;
+
+  function getRoomRefPath() {
+    const pid = typeof plotAktifId !== "undefined" && plotAktifId ? plotAktifId : "global_lobby";
+    return "social_hub_live/" + pid;
+  }
+
+  function getMyPlayerId() {
+    if (typeof myPlayerId !== "undefined" && myPlayerId) return myPlayerId;
+    if (typeof currentUser !== "undefined" && currentUser && currentUser.uid) return currentUser.uid;
+    if (!window._localMpUid) window._localMpUid = "p_" + Math.random().toString(36).slice(2, 9);
+    return window._localMpUid;
+  }
+
+  // 1. Broadcast Event Dunia (Pintu Node Studio, Ledakan, Cuaca, Tembakan) ke Pemain Lain
+  window.kirimEventMultiplayer = function (tipeEvent, payload) {
+    if (typeof firebase === "undefined" || !firebase.database) return;
+    const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
+    if (!pid) return;
+
+    const evId = getMyPlayerId() + "_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+    _processedEvents.add(evId);
+
+    const ref = firebase.database().ref(getRoomRefPath() + "/events/" + evId);
+    ref.set({
+      sender: getMyPlayerId(),
+      type: tipeEvent,
+      data: payload || {},
+      ts: firebase.database.ServerValue.TIMESTAMP
+    });
+    // Hapus otomatis event lama setelah 4 detik agar database tetap ringan
+    setTimeout(() => ref.remove().catch(() => {}), 4000);
+  };
+
+  // Kaitkan otomatis ke eksekutor Node Studio agar gerakan/warna pintu ikut terkirim online
+  if (typeof window.jalankanRantaiEkspansi === "function" && !window.jalankanRantaiEkspansi._mpHooked) {
+    const _asliRantai = window.jalankanRantaiEkspansi;
+    window.jalankanRantaiEkspansi = function (graph, fromNodeId, portId, depth) {
+      const wire = graph && graph.wires ? graph.wires.find(w => w.fromNode === fromNodeId && w.fromPort === portId) : null;
+      const nd = wire && graph.nodes ? graph.nodes.find(n => n.id === wire.toNode) : null;
+      if (nd && (nd.type === "act_transform" || nd.type === "act_tween" || nd.type === "act_appearance" || nd.type === "act_env")) {
+        window.kirimEventMultiplayer("node_action", { type: nd.type, data: nd.data || {} });
+      }
+      return _asliRantai(graph, fromNodeId, portId, depth);
+    };
+    window.jalankanRantaiEkspansi._mpHooked = true;
+  }
+
+  // 2. Pengirim Status Real-Time 15Hz (Posisi, Pose Duduk, Klip Animasi & Kendaraan)
+  setInterval(() => {
+    if (typeof firebase === "undefined" || !firebase.database) return;
+    if (typeof plotAktifId === "undefined" || !plotAktifId) return;
+    if (typeof player === "undefined" || !player) return;
+
+    const now = performance.now();
+    if (now - _lastSyncSendMs < 65) return;
+    _lastSyncSendMs = now;
+
+    const sedangDuduk =
+      (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan) ||
+      (typeof diDalamMobil !== "undefined" && diDalamMobil);
+
+    const klipAktif =
+      typeof animasiSedangDiputar !== "undefined" && animasiSedangDiputar.length > 0 && animasiSedangDiputar[0].anim
+        ? animasiSedangDiputar[0].anim.nama
+        : "";
+
+    let vehPacket = null;
+    if (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan && typeof rakitanAktif !== "undefined" && rakitanAktif) {
+      vehPacket = {
+        x: Number(rakitanAktif.grup.position.x.toFixed(2)),
+        y: Number(rakitanAktif.grup.position.y.toFixed(2)),
+        z: Number(rakitanAktif.grup.position.z.toFixed(2)),
+        yaw: Number(rakitanAktif.yaw.toFixed(3)),
+        roll: Number((rakitanAktif.roll || 0).toFixed(3)),
+        pitch: Number((rakitanAktif.pitch || 0).toFixed(3)),
+        spd: Number((rakitanAktif.speedSigned || 0).toFixed(1)),
+        isMotor: Array.isArray(rakitanAktif.daftarRoda) && rakitanAktif.daftarRoda.length === 2
+      };
+    }
+
+    const uid = getMyPlayerId();
+    const myRef = firebase.database().ref(getRoomRefPath() + "/players/" + uid);
+    myRef.update({
+      x: Number(player.position.x.toFixed(2)),
+      y: Number(player.position.y.toFixed(2)),
+      z: Number(player.position.z.toFixed(2)),
+      ry: Number(player.rotation.y.toFixed(3)),
+      sitting: !!sedangDuduk,
+      anim: klipAktif,
+      veh: vehPacket,
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
+    }).catch(() => {});
+    myRef.onDisconnect().remove();
+  }, 70);
+  // =========================================================
+  // FULL MULTIPLAYER REAL-TIME SYNC SUITE (KOTAK 2/2)
+  // =========================================================
+  let _subscribedPid = null;
+
+  function pasangListenerRoomOnline(pid) {
+    if (typeof firebase === "undefined" || !firebase.database || !pid) return;
+    if (_subscribedPid === pid) return;
+    _subscribedPid = pid;
+
+    const baseRef = firebase.database().ref("social_hub_live/" + pid);
+    const myUid = getMyPlayerId();
+
+    // A. Terima Update Pemain Lain (Pose Duduk, Animasi & Kendaraan)
+    baseRef.child("players").on("value", snap => {
+      const all = snap.val() || {};
+      const activeIds = new Set(Object.keys(all));
+
+      Object.keys(all).forEach(uid => {
+        if (uid === myUid) return;
+        const pData = all[uid];
+        if (!pData) return;
+
+        // Terapkan pose duduk pada mesh avatar pemain lain jika tersedia
+        const remoteAvatar =
+          (typeof remotePlayers !== "undefined" && remotePlayers[uid]) ||
+          (typeof daftarPemainOnline !== "undefined" && daftarPemainOnline[uid]);
+
+        if (remoteAvatar && remoteAvatar.mesh) {
+          const m = remoteAvatar.mesh;
+          m.position.lerp(new THREE.Vector3(pData.x || 0, pData.y || 1.5, pData.z || 0), 0.35);
+          m.rotation.y = pData.ry || 0;
+
+          const rig = m.userData.rig || m.userData;
+          if (pData.sitting) {
+            if (rig.pahaKiri) rig.pahaKiri.rotation.x = -1.48;
+            if (rig.pahaKanan) rig.pahaKanan.rotation.x = -1.48;
+            if (rig.lenganKiri) rig.lenganKiri.rotation.x = -1.15;
+            if (rig.lenganKanan) rig.lenganKanan.rotation.x = -1.15;
+          } else {
+            if (rig.pahaKiri) rig.pahaKiri.rotation.x = 0;
+            if (rig.pahaKanan) rig.pahaKanan.rotation.x = 0;
+          }
+        }
+
+        // Render / Update Visual Kendaraan Pemain Lain
+        if (pData.veh && typeof scene !== "undefined") {
+          let vMesh = _remoteVehMeshes.get(uid);
+          if (!vMesh) {
+            vMesh = new THREE.Group();
+            const bodi = new THREE.Mesh(
+              new THREE.BoxGeometry(pData.veh.isMotor ? 0.7 : 2.2, 0.8, pData.veh.isMotor ? 2.4 : 4.0),
+              new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+            );
+            bodi.position.y = 0.6;
+            vMesh.add(bodi);
+            scene.add(vMesh);
+            _remoteVehMeshes.set(uid, vMesh);
+          }
+          vMesh.visible = true;
+          vMesh.position.lerp(new THREE.Vector3(pData.veh.x, pData.veh.y, pData.veh.z), 0.35);
+          vMesh.rotation.set(pData.veh.pitch || 0, pData.veh.yaw || 0, pData.veh.roll || 0, "YXZ");
+        } else if (_remoteVehMeshes.has(uid)) {
+          _remoteVehMeshes.get(uid).visible = false;
+        }
+      });
+
+      // Bersihkan kendaraan pemain yang sudah keluar
+      _remoteVehMeshes.forEach((mesh, uid) => {
+        if (!activeIds.has(uid)) {
+          if (typeof scene !== "undefined") scene.remove(mesh);
+          _remoteVehMeshes.delete(uid);
+        }
+      });
+    });
+
+    // B. Terima Event Dunia Real-Time (Pintu Node Studio, Cuaca & FX)
+    baseRef.child("events").on("child_added", snap => {
+      const evId = snap.key;
+      const ev = snap.val();
+      if (!ev || ev.sender === myUid || _processedEvents.has(evId)) return;
+      _processedEvents.add(evId);
+
+      if (ev.type === "node_action" && ev.data) {
+        const actType = ev.data.type;
+        const d = ev.data.data || {};
+        const targetObj = typeof cariObjekBerdasarkanNama === "function"
+          ? cariObjekBerdasarkanNama(String(d.targetName || "").trim())
+          : null;
+
+        if ((actType === "act_transform" || actType === "act_tween") && targetObj) {
+          const deg = Math.PI / 180;
+          if (d.mode === "add_pos") {
+            targetObj.position.x += Number(d.x) || 0;
+            targetObj.position.y += Number(d.y) || 0;
+            targetObj.position.z += Number(d.z) || 0;
+          } else if (d.mode === "set_pos") {
+            targetObj.position.set(Number(d.x) || 0, Number(d.y) || 0, Number(d.z) || 0);
+          } else if (d.mode === "add_rot") {
+            targetObj.rotation.x += (Number(d.x) || 0) * deg;
+            targetObj.rotation.y += (Number(d.y) || 0) * deg;
+            targetObj.rotation.z += (Number(d.z) || 0) * deg;
+          }
+        } else if (actType === "act_appearance" && targetObj) {
+          if (d.visible === "show") targetObj.visible = true;
+          else if (d.visible === "hide") targetObj.visible = false;
+          else if (d.visible === "toggle") targetObj.visible = !targetObj.visible;
+          if (d.color && targetObj.material) targetObj.material.color.set(d.color);
+        } else if (actType === "act_env") {
+          if (d.weather === "rain" && typeof toggleHujan === "function") toggleHujan(true);
+          else if (d.weather === "clear" && typeof toggleHujan === "function") toggleHujan(false);
+          if (d.timeOfDay && d.timeOfDay !== "keep" && typeof setAtmosferScene === "function") {
+            setAtmosferScene(d.timeOfDay);
+          }
+        }
+      }
+    });
+  }
+
+  // Pantau perpindahan plot aktif secara otomatis
+  setInterval(() => {
+    const pid = typeof plotAktifId !== "undefined" ? plotAktifId : null;
+    if (pid && pid !== _subscribedPid) {
+      pasangListenerRoomOnline(pid);
+    }
+  }, 1000);
+})();

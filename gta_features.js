@@ -2260,59 +2260,151 @@ loopGtaFeatures();
   };
 })();
 // =========================================================
-// PATCH: TAHAN SEMUA BLOK KENDARAAN UN-ANCHORED SEBELUM LAUNCH
+// PATCH FINAL: ANTI-JATUH TOTAL & SAMBUNGAN ATAS-BAWAH BAN
 // =========================================================
-(function fixBlokJatuhSebelumLaunch() {
-  // 1. Kunci posisi semua blok Un-Anchored agar tidak jatuh sebelum tombol Launch ditekan
-  setInterval(() => {
-    if (typeof modeDev !== "undefined" && modeDev) return;
-    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
-    if (typeof semuaObjekKota === "undefined") return;
-
-    semuaObjekKota.forEach(m => {
-      if (!m.userData.anchored) {
-        if (m.userData._preLaunchPos === undefined) {
-          m.userData._preLaunchPos = m.position.clone();
+(function fixTotalBodiAtasBan() {
+  // 1. Kunci gravitasi blok Un-Anchored sebelum Launch di level render loop
+  const _asliAnim = window.requestAnimationFrame;
+  let _hooked = false;
+  if (!_hooked) {
+    _hooked = true;
+    setInterval(() => {
+      if ((typeof modeDev !== "undefined" && modeDev) || typeof semuaObjekKota === "undefined") return;
+      if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
+      semuaObjekKota.forEach(m => {
+        if (!m.userData.anchored) {
+          if (!m.userData._lockSpawn) m.userData._lockSpawn = m.position.clone();
+          m.position.copy(m.userData._lockSpawn);
+          m.userData.velX = m.userData.velY = m.userData.velZ = 0;
         }
-        m.position.copy(m.userData._preLaunchPos);
-        m.userData.velX = 0;
-        m.userData.velY = 0;
-        m.userData.velZ = 0;
-      }
-    });
-  }, 10);
+      });
+    }, 1);
+  }
 
-  // 2. Perbarui posisi simpanan setiap kali masuk Edit Mode (E) agar perubahan posisi tersimpan
   window.addEventListener("keydown", e => {
     if (e.code === "KeyE" && typeof semuaObjekKota !== "undefined") {
-      semuaObjekKota.forEach(m => {
-        delete m.userData._preLaunchPos;
-      });
+      semuaObjekKota.forEach(m => delete m.userData._lockSpawn);
     }
   });
 
-  // 3. Perbesar toleransi sambungan blok motor (dari 0.85 menjadi 1.35) agar roda & seat menyatu
-  if (typeof cariBlokMenyambung === "function" && !cariBlokMenyambung._motorTolHooked) {
-    const _asliCari = cariBlokMenyambung;
-    cariBlokMenyambung = function (kursiAwal, kandidatBlok) {
-      const terhubung = [kursiAwal];
-      const antrean = [kursiAwal];
-      const toleransi = 1.35;
-      while (antrean.length > 0) {
-        const aktif = antrean.shift();
-        const boxA = new THREE.Box3().setFromObject(aktif).expandByScalar(toleransi);
-        kandidatBlok.forEach(calon => {
-          if (!terhubung.includes(calon)) {
-            const boxB = new THREE.Box3().setFromObject(calon);
-            if (boxA.intersectsBox(boxB)) {
-              terhubung.push(calon);
-              antrean.push(calon);
-            }
+  // 2. Pastikan updateMatrixWorld(true) dipanggil & toleransi vertikal diperluas saat Launch
+  cariBlokMenyambung = function (kursiAwal, kandidatBlok) {
+    const terhubung = [kursiAwal];
+    const antrean = [kursiAwal];
+    while (antrean.length > 0) {
+      const aktif = antrean.shift();
+      aktif.updateMatrixWorld(true);
+      const boxA = new THREE.Box3().setFromObject(aktif);
+      boxA.min.x -= 1.2; boxA.max.x += 1.2;
+      boxA.min.y -= 2.2; boxA.max.y += 2.2;
+      boxA.min.z -= 1.2; boxA.max.z += 1.2;
+      kandidatBlok.forEach(calon => {
+        if (!terhubung.includes(calon)) {
+          calon.updateMatrixWorld(true);
+          if (boxA.intersectsBox(new THREE.Box3().setFromObject(calon))) {
+            terhubung.push(calon);
+            antrean.push(calon);
           }
-        });
-      }
-      return terhubung;
-    };
-    cariBlokMenyambung._motorTolHooked = true;
+        }
+      });
+    }
+    return terhubung;
+  };
+})();
+// =========================================================
+// AUTO-WELD OTOMATIS: SEAT <-> BODI <-> BAN MENYATU PENUH
+// =========================================================
+(function initAutoWeldKendaraan() {
+  function scanKelompokMenyambung(kursiAwal, semuaBlok) {
+    const grup = [kursiAwal];
+    const antrean = [kursiAwal];
+    while (antrean.length > 0) {
+      const cur = antrean.shift();
+      cur.updateMatrixWorld(true);
+      const boxA = new THREE.Box3().setFromObject(cur).expandByScalar(1.35);
+      semuaBlok.forEach(calon => {
+        if (calon !== cur && !grup.includes(calon) && !calon.userData.anchored) {
+          calon.updateMatrixWorld(true);
+          if (boxA.intersectsBox(new THREE.Box3().setFromObject(calon))) {
+            grup.push(calon);
+            antrean.push(calon);
+          }
+        }
+      });
+    }
+    return grup;
   }
+
+  // Jalankan penguncian Auto-Weld setiap frame selama di luar Edit Mode & belum Launch
+  (function loopAutoWeld() {
+    requestAnimationFrame(loopAutoWeld);
+    if ((typeof modeDev !== "undefined" && modeDev) || typeof semuaObjekKota === "undefined") return;
+    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
+
+    const semuaKursi = semuaObjekKota.filter(
+      m => !m.userData.anchored && (m.userData.jenis === "car_seat" || m.userData.jenis === "pilot_seat")
+    );
+
+    semuaKursi.forEach(kursi => {
+      const rakitanBlok = scanKelompokMenyambung(kursi, semuaObjekKota);
+      rakitanBlok.forEach(b => {
+        if (!b.userData._weldPos) b.userData._weldPos = b.position.clone();
+        b.position.copy(b.userData._weldPos);
+        b.userData.velX = b.userData.velY = b.userData.velZ = 0;
+      });
+    });
+  })();
+
+  // Reset titik weld saat masuk Edit Mode (E) agar bisa diatur ulang posisinya
+  window.addEventListener("keydown", e => {
+    if (e.code === "KeyE" && typeof semuaObjekKota !== "undefined") {
+      semuaObjekKota.forEach(m => delete m.userData._weldPos);
+    }
+  });
+})();
+// =========================================================
+// PATCH: KUNCI POSISI PRESISI SEAT & BODI SAAT LAUNCH
+// =========================================================
+(function fixPosisiPresisiSeatDanBodi() {
+  const _asliLaunchPresisi = launchRakitan;
+  launchRakitan = function () {
+    // 1. Rekam posisi dunia persis sebelum Launch
+    const posisiAsliMap = new Map();
+    if (typeof semuaObjekKota !== "undefined") {
+      semuaObjekKota.forEach(m => posisiAsliMap.set(m, m.position.clone()));
+    }
+
+    _asliLaunchPresisi();
+    if (!daftarRakitan || daftarRakitan.length === 0) return;
+
+    daftarRakitan.forEach(r => {
+      // 2. Kembalikan setiap blok ke koordinat presisi relatif terhadap grup
+      r.blok.forEach(b => {
+        const asal = posisiAsliMap.get(b);
+        if (!asal) return;
+        const targetObj = b.userData._steerPivot || b;
+        // Konversi posisi dunia asli ke lokal bodyPivot
+        r.grup.updateMatrixWorld(true);
+        r.bodyPivot.updateMatrixWorld(true);
+        const lokal = r.bodyPivot.worldToLocal(asal.clone());
+        targetObj.position.copy(lokal);
+        if (b.userData._steerPivot) {
+          b.position.set(0, 0, 0);
+          b.userData._baseLocalY = targetObj.position.y;
+        }
+      });
+
+      // 3. Hitung ulang groundClearance dari titik terbawah ban yang sudah presisi
+      r.grup.updateMatrixWorld(true);
+      let minBottomLocalY = Infinity;
+      const listUkur = r.daftarRoda.length > 0 ? r.daftarRoda : r.blok;
+      listUkur.forEach(item => {
+        const pv = item.userData._steerPivot || item;
+        const rad = item.userData._wheelRadius || 0.4;
+        const btm = pv.position.y - rad;
+        if (btm < minBottomLocalY) minBottomLocalY = btm;
+      });
+      r.groundClearance = Math.max(0.1, -minBottomLocalY);
+    });
+  };
 })();

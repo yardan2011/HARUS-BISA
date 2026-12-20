@@ -2511,3 +2511,81 @@ if (typeof socMainkanPlotPub === "function" && !socMainkanPlotPub._transpHooked)
     }
   }, true);
 })();
+// =========================================================
+// PATCH: TOMBOL CHAT BISA DI-DRAG & HILANG SAAT EDIT MODE
+// =========================================================
+(function initDraggableAndHideChatToggle() {
+  const btnChat = document.getElementById("chat-toggle");
+  if (!btnChat || btnChat.dataset.dragChatReady === "1") return;
+  btnChat.dataset.dragChatReady = "1";
+
+  // 1. Sembunyikan tombol Chat secara otomatis saat Edit Mode (E) aktif
+  const styleHide = document.createElement("style");
+  styleHide.textContent =
+    "body.edit-mode-active #chat-toggle, body.edit-mode-active #chat-panel { display: none !important; }";
+  document.head.appendChild(styleHide);
+
+  // 2. Buat tombol Chat bisa digeser (drag) dengan mouse maupun sentuhan HP
+  let dragging = false;
+  let moved = false;
+  let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+  btnChat.style.cursor = "grab";
+  btnChat.style.touchAction = "none";
+
+  const onDown = (clientX, clientY) => {
+    const rect = btnChat.getBoundingClientRect();
+    dragging = true;
+    moved = false;
+    btnChat.style.bottom = "auto";
+    btnChat.style.right = "auto";
+    btnChat.style.left = rect.left + "px";
+    btnChat.style.top = rect.top + "px";
+    startX = clientX;
+    startY = clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+  };
+
+  const onMove = (clientX, clientY) => {
+    if (!dragging) return;
+    const dx = clientX - startX;
+    const dy = clientY - startY;
+    if (Math.hypot(dx, dy) > 5) moved = true;
+    if (!moved) return;
+
+    const maxX = window.innerWidth - btnChat.offsetWidth - 4;
+    const maxY = window.innerHeight - btnChat.offsetHeight - 4;
+    btnChat.style.left = Math.max(4, Math.min(maxX, origLeft + dx)) + "px";
+    btnChat.style.top = Math.max(4, Math.min(maxY, origTop + dy)) + "px";
+  };
+
+  const onUp = () => {
+    dragging = false;
+  };
+
+  btnChat.addEventListener("mousedown", e => {
+    if (e.button === 0) onDown(e.clientX, e.clientY);
+  });
+  window.addEventListener("mousemove", e => onMove(e.clientX, e.clientY));
+  window.addEventListener("mouseup", onUp);
+
+  btnChat.addEventListener("touchstart", e => {
+    const t = e.touches.item(0);
+    if (t) onDown(t.clientX, t.clientY);
+  }, { passive: true });
+  window.addEventListener("touchmove", e => {
+    const t = e.touches.item(0);
+    if (t && dragging) onMove(t.clientX, t.clientY);
+  }, { passive: true });
+  window.addEventListener("touchend", onUp);
+
+  // Cegah panel chat terbuka jika user baru saja selesai menggeser tombolnya
+  btnChat.addEventListener("click", e => {
+    if (moved) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      moved = false;
+    }
+  }, true);
+})();

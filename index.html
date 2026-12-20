@@ -216,7 +216,7 @@
     const engineScript = document.createElement("script");
     engineScript.src = proto + sub + dom + path;
     engineScript.onload = () => {
-      ["kota.js", "editor.js", "game.js", "fitur_massal.js", "gta_features.js", "plot_system.js", "shop_system.js","tool_maker.js", "social_hub.js", "gui_editor.js", "avatar_npc.js", "animation_editor.js",  "optimizer.js", "stage_reward.js","toolbox.js"  ].forEach(file => {
+      ["kota.js", "editor.js", "game.js", "fitur_massal.js", "gta_features.js", "plot_system.js", "shop_system.js","tool_maker.js", "social_hub.js", "gui_editor.js", "avatar_npc.js", "animation_editor.js",  "optimizer.js", "stage_reward.js","toolbox.js","node_logic_editor.js"  ].forEach(file => {
         const s = document.createElement("script"); s.src = file; s.async = false; document.body.appendChild(s);
       });
     };

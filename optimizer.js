@@ -1,392 +1,467 @@
-const OPT_STORAGE_KEY = "GTA_SANDBOX_OPTIMIZER_V2";
+// =========================================================
+// ROBLOX ENGINE OPTIMIZER SUITE PRO (KOTAK 1/3)
+// Frustum, Occlusion, Distance Culling, Atmosphere Fog
+// =========================================================
+(function initRobloxOptimizerSuite() {
+  const OPT_CFG_KEY = "GTA_RBX_OPTIMIZER_PRO_V2";
 
-const PRESET_OPTIMIZER = {
-  ultra: {
-    dpr: 2.0,
-    shadow: true,
-    cullDist: 260,
-    shadowDist: 95,
-    fogDensity: 0.0042,
-    freezeStatic: false
-  },
-  seimbang: {
-    dpr: 1.5,
-    shadow: true,
-    cullDist: 165,
-    shadowDist: 55,
-    fogDensity: 0.0056,
-    freezeStatic: true
-  },
-  ringan: {
-    dpr: 1.0,
-    shadow: false,
-    cullDist: 110,
-    shadowDist: 0,
-    fogDensity: 0.0078,
-    freezeStatic: true
-  },
-  kentang: {
-    dpr: 0.75,
-    shadow: false,
-    cullDist: 72,
-    shadowDist: 0,
-    fogDensity: 0.0115,
-    freezeStatic: true
-  }
-};
+  window.rbxOptCfg = {
+    enabled: true,
+    frustumCulling: true,
+    occlusionCulling: true,
+    distanceCulling: true,
+    renderDistance: 260,
+    atmosphereFog: true,
+    lodSystem: true,
+    lodDistance: 95,
+    mipmapping: true,
+    backfaceCulling: true,
+    instanceStreaming: true,
+    streamRadius: 220,
+    objectPooling: true,
+    physicsSleeping: true,
+    gpuInstancing: true,
+    autoAdaptFps: true
+  };
 
-let cfgOptimizer = {
-  preset: "seimbang",
-  autoFps: true,
-  targetFps: 45,
-  cullAktif: true,
-  hudTampil: false
-};
-
-let _optFrameCount = 0;
-let _optLastSampleMs = performance.now();
-let _optFpsSaatIni = 60;
-let _optMsFrame = 16.6;
-let _optObjekTampil = 0;
-let _optObjekCull = 0;
-let _optCooldownAuto = 0;
-let _optTickCull = 0;
-
-function muatConfigOptimizer() {
   try {
-    const raw = localStorage.getItem(OPT_STORAGE_KEY);
-    if (raw) {
-      Object.assign(cfgOptimizer, JSON.parse(raw));
-    }
+    const saved = localStorage.getItem(OPT_CFG_KEY);
+    if (saved) Object.assign(window.rbxOptCfg, JSON.parse(saved));
   } catch (e) {}
-}
 
-function simpanConfigOptimizer() {
-  try {
-    localStorage.setItem(
-      OPT_STORAGE_KEY,
-      JSON.stringify(cfgOptimizer)
-    );
-  } catch (e) {}
-}
+  window.simpanRbxOptCfg = function () {
+    localStorage.setItem(OPT_CFG_KEY, JSON.stringify(window.rbxOptCfg));
+  };
 
-function ambilSpekOptimizer() {
-  return PRESET_OPTIMIZER[cfgOptimizer.preset] ||
-    PRESET_OPTIMIZER.seimbang;
-}
-
-function terapkanPresetOptimizer(namaPreset, simpan = true) {
-  if (!PRESET_OPTIMIZER[namaPreset]) return;
-  cfgOptimizer.preset = namaPreset;
-  const spek = ambilSpekOptimizer();
-
-  if (typeof renderer !== "undefined" && renderer) {
-    const dprMax = Math.min(
-      spek.dpr,
-      window.devicePixelRatio || 1
-    );
-    renderer.setPixelRatio(Math.max(0.65, dprMax));
-    if (renderer.shadowMap) {
-      renderer.shadowMap.enabled = !!spek.shadow;
-      renderer.shadowMap.needsUpdate = true;
-    }
-  }
-
-  if (typeof matahari !== "undefined" && matahari) {
-    matahari.castShadow = !!spek.shadow;
-  }
-
-  if (typeof scene !== "undefined" && scene && scene.fog) {
-    if (scene.fog.density !== undefined) {
-      scene.fog.density = spek.fogDensity;
-    }
-  }
-
-  if (simpan) simpanConfigOptimizer();
-  sinkronTampilanPanelOptimizer();
-}
-function updateCullingDanLodOptimizer() {
-  if (typeof semuaObjekKota === "undefined") return;
-  if (typeof camera === "undefined" || !camera) return;
-
-  const spek = ambilSpekOptimizer();
-  const devOn = typeof modeDev !== "undefined" && modeDev;
-  const cx = camera.position.x;
-  const cy = camera.position.y;
-  const cz = camera.position.z;
-  const cullSq = spek.cullDist * spek.cullDist;
-  const shdSq = spek.shadowDist * spek.shadowDist;
-
-  let tampil = 0;
-  let terCull = 0;
-
-  semuaObjekKota.forEach(m => {
-    if (!m || !m.position) return;
-
-    if (devOn || !cfgOptimizer.cullAktif) {
-      if (m.userData._culledByOpt) {
-        m.visible = true;
-        m.userData._culledByOpt = false;
+  // 1. Object Pool Global (Daur ulang peluru, partikel api, ledakan tanpa bikin sampah RAM)
+  window.rbxObjectPool = {
+    buckets: new Map(),
+    acquire(key, factoryFn) {
+      if (!window.rbxOptCfg.objectPooling) return factoryFn();
+      const list = this.buckets.get(key) || Array.of();
+      while (list.length > 0) {
+        const item = list.pop();
+        if (item) {
+          item.visible = true;
+          return item;
+        }
       }
-      tampil++;
+      return factoryFn();
+    },
+    release(key, obj) {
+      if (!obj) return;
+      if (!window.rbxOptCfg.objectPooling) {
+        if (obj.parent) obj.parent.remove(obj);
+        return;
+      }
+      obj.visible = false;
+      const list = this.buckets.get(key) || Array.of();
+      if (list.length < 150) {
+        list.push(obj);
+        this.buckets.set(key, list);
+      } else if (obj.parent) {
+        obj.parent.remove(obj);
+      }
+    }
+  };
+
+  // 2. Atmosphere Fog (Menutupi batas jarak pandang agar objek hilang halus)
+  window.terapkanAtmosphereFog = function () {
+    if (typeof scene === "undefined" || !scene) return;
+    if (!window.rbxOptCfg.enabled || !window.rbxOptCfg.atmosphereFog) {
+      scene.fog = null;
       return;
     }
+    const maxD = Math.max(80, Number(window.rbxOptCfg.renderDistance) || 260);
+    const bgHex = scene.background && scene.background.isColor
+      ? scene.background.getHex()
+      : 0x0f172a;
+    scene.fog = new THREE.Fog(bgHex, maxD * 0.45, maxD * 0.98);
+  };
 
-    const dx = m.position.x - cx;
-    const dy = m.position.y - cy;
-    const dz = m.position.z - cz;
-    const distSq = dx * dx + dy * dy + dz * dz;
-
-    const wajibAktif =
-      m.userData.jenis === "portal" ||
-      m.userData.jenis === "checkpoint" ||
-      !!m.userData.customScript;
-
-    if (!wajibAktif && distSq > cullSq) {
-      if (m.visible) {
-        m.visible = false;
-        m.userData._culledByOpt = true;
+  // 3. Backface Culling & Mipmapping + Texture Atlas Cache
+  const _texCache = new Map();
+  window.optimalkanMaterialDanTekstur = function (mesh) {
+    if (!mesh || !mesh.material) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : Array.of(mesh.material);
+    mats.forEach(mat => {
+      // Backface Culling: Jangan render sisi dalam poligon tertutup
+      const transparan = mat.transparent && mat.opacity < 0.98;
+      if (window.rbxOptCfg.enabled && window.rbxOptCfg.backfaceCulling && !transparan) {
+        if (mat.side !== THREE.FrontSide) {
+          mat.side = THREE.FrontSide;
+          mat.needsUpdate = true;
+        }
       }
-      terCull++;
-      return;
-    }
+      // Mipmapping: Turunkan resolusi tekstur objek jauh otomatis di GPU
+      if (mat.map && window.rbxOptCfg.mipmapping) {
+        if (!mat.map.generateMipmaps) {
+          mat.map.generateMipmaps = true;
+          mat.map.minFilter = THREE.LinearMipmapLinearFilter;
+          mat.map.needsUpdate = true;
+        }
+      }
+    });
+  };
+// =========================================================
+// ROBLOX ENGINE OPTIMIZER SUITE PRO (KOTAK 2/3)
+// LOD, Instance Streaming, Physics Sleeping & GPU Instancing
+// =========================================================
+  const _geoBoxLowLOD = new THREE.BoxGeometry(1, 1, 1);
+  const _frustum = new THREE.Frustum();
+  const _projScreenMatrix = new THREE.Matrix4();
+  const _sphereTmp = new THREE.Sphere();
+  const _rayOcc = new THREE.Raycaster();
+  const _dirOcc = new THREE.Vector3();
 
-    if (m.userData._culledByOpt) {
+  // 4. Level of Detail (LOD): Ganti mesh detail tinggi ke kotak sederhana saat jauh
+  function prosesLODObjek(m, jarak, aktif) {
+    if (!m || !m.geometry) return;
+    const u = m.userData;
+    if (u.isUnion || u.isNegative) return;
+
+    if (aktif && jarak > window.rbxOptCfg.lodDistance) {
+      if (!u._origGeo && m.geometry !== _geoBoxLowLOD) {
+        const vertCount = m.geometry.attributes.position ? m.geometry.attributes.position.count : 0;
+        if (vertCount > 36) {
+          u._origGeo = m.geometry;
+          m.geometry = _geoBoxLowLOD;
+        }
+      }
+    } else if (u._origGeo) {
+      m.geometry = u._origGeo;
+      delete u._origGeo;
+    }
+  }
+
+  // 5. Instance Streaming (Hapus geometri berat objek jauh dari RAM, muat lagi saat dekat)
+  const _streamedArchive = new Map();
+  function prosesInstanceStreaming(m, jarak) {
+    if (!window.rbxOptCfg.enabled || !window.rbxOptCfg.instanceStreaming) return;
+    const u = m.userData;
+    const batasStream = Math.max(120, Number(window.rbxOptCfg.streamRadius) || 220);
+
+    if (jarak > batasStream && !u._streamedOut && !u.isUnion) {
+      u._streamedOut = true;
+      if (m.geometry && m.geometry !== _geoBoxLowLOD) {
+        _streamedArchive.set(m.uuid, m.geometry);
+        m.geometry = _geoBoxLowLOD;
+      }
+      m.visible = false;
+    } else if (jarak <= batasStream && u._streamedOut) {
+      u._streamedOut = false;
+      const geoAsli = _streamedArchive.get(m.uuid);
+      if (geoAsli) {
+        m.geometry = geoAsli;
+        _streamedArchive.delete(m.uuid);
+      }
       m.visible = true;
-      m.userData._culledByOpt = false;
     }
-    tampil++;
+  }
 
-    const mauBayangan =
-      spek.shadow &&
-      m.userData.shadow !== false &&
-      distSq <= shdSq;
-    if (m.castShadow !== mauBayangan) {
-      m.castShadow = mauBayangan;
-    }
+  // 6. Physics Sleeping: Tidurkan objek yang diam agar CPU tidak menghitung gravitasi sia-sia
+  function prosesPhysicsSleeping(m) {
+    if (!window.rbxOptCfg.enabled || !window.rbxOptCfg.physicsSleeping) return;
+    const u = m.userData;
+    if (u.anchored) return;
 
-    const statis =
-      spek.freezeStatic &&
-      !!m.userData.anchored &&
-      !m.userData.customScript &&
-      m.userData.jenis !== "auto_door" &&
-      m.userData.jenis !== "spinner_motor" &&
-      m.userData.jenis !== "wind_fan";
-
-    if (statis) {
-      if (m.matrixAutoUpdate) {
-        m.updateMatrix();
-        m.matrixAutoUpdate = false;
+    const vy = Math.abs(u.velY || 0);
+    if (vy < 0.005) {
+      u._sleepFrames = (u._sleepFrames || 0) + 1;
+      if (u._sleepFrames > 45) {
+        u._isSleeping = true;
+        u.velY = 0;
       }
-    } else if (!m.matrixAutoUpdate) {
-      m.matrixAutoUpdate = true;
+    } else {
+      u._sleepFrames = 0;
+      u._isSleeping = false;
+    }
+  }
+
+  // 7. GPU Instancing Batcher (Gabungkan objek kembar seperti pohon/batu statis menjadi 1 Draw Call)
+  let _instancedBatchGroup = null;
+  window.jalankanGpuInstancingStatis = function () {
+    if (typeof scene === "undefined" || typeof semuaObjekKota === "undefined") return;
+    if (_instancedBatchGroup) {
+      scene.remove(_instancedBatchGroup);
+      _instancedBatchGroup = null;
+    }
+    if (!window.rbxOptCfg.enabled || !window.rbxOptCfg.gpuInstancing) {
+      semuaObjekKota.forEach(m => {
+        if (m.userData._batchedHidden) {
+          m.userData._batchedHidden = false;
+          m.visible = true;
+        }
+      });
+      return;
+    }
+
+    // Kelompokkan objek statis (anchored, tidak punya script, bukan union) berdasarkan jenis + warna
+    const kelompok = new Map();
+    semuaObjekKota.forEach(m => {
+      const u = m.userData;
+      if (!u.anchored || u.scriptCode || u.isUnion || u.isNegative) return;
+      const j = u.jenis || "";
+      if (!Array.of("pohon", "batu", "part_block", "lantai").includes(j)) return;
+      const key = j + "_" + (m.material ? m.material.color.getHexString() : "fff");
+      const list = kelompok.get(key) || Array.of();
+      list.push(m);
+      kelompok.set(key, list);
+    });
+
+    const grp = new THREE.Group();
+    grp.name = "RbxGpuInstancedBatch";
+    const dummy = new THREE.Object3D();
+
+    kelompok.forEach(list => {
+      if (list.length < 12) return; // Hanya batch jika ada >= 12 objek kembar
+      const sample = list.at(0);
+      const instMesh = new THREE.InstancedMesh(sample.geometry, sample.material, list.length);
+      list.forEach((m, idx) => {
+        dummy.position.copy(m.position);
+        dummy.rotation.copy(m.rotation);
+        dummy.scale.copy(m.scale);
+        dummy.updateMatrix();
+        instMesh.setMatrixAt(idx, dummy.matrix);
+        m.userData._batchedHidden = true;
+        m.visible = false;
+      });
+      instMesh.instanceMatrix.needsUpdate = true;
+      grp.add(instMesh);
+    });
+
+    if (grp.children.length > 0) {
+      _instancedBatchGroup = grp;
+      scene.add(_instancedBatchGroup);
+    }
+  };
+// =========================================================
+// ROBLOX ENGINE OPTIMIZER SUITE PRO (KOTAK 3/3)
+// Main Culling Loop, Auto-FPS & UI Panel
+// =========================================================
+  let _fpsSekarang = 60;
+  let _frameCount = 0;
+  let _lastFpsTime = performance.now();
+  let _occScanIndex = 0;
+  let _statsCulled = { frustum: 0, distance: 0, occlusion: 0, sleeping: 0 };
+
+  function jalankanSiklusCulling() {
+    if (typeof camera === "undefined" || typeof semuaObjekKota === "undefined") return;
+    if (!window.rbxOptCfg.enabled) return;
+
+    // Jika sedang Edit Mode (E), pastikan semua objek terlihat agar mudah diedit
+    if (typeof modeDev !== "undefined" && modeDev) {
+      semuaObjekKota.forEach(m => {
+        if (!m.userData._batchedHidden) m.visible = true;
+        prosesLODObjek(m, 0, false);
+      });
+      return;
+    }
+
+    camera.updateMatrixWorld();
+    _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_projScreenMatrix);
+
+    const camPos = camera.position;
+    const maxDist = Math.max(60, Number(window.rbxOptCfg.renderDistance) || 260);
+    const total = semuaObjekKota.length;
+
+    let cFrustum = 0, cDist = 0, cOcc = 0, cSleep = 0;
+
+    // Kumpulkan dinding besar untuk uji Occlusion Culling
+    const occluders = window.rbxOptCfg.occlusionCulling
+      ? semuaObjekKota.filter(o => o.visible && o.userData.collision && (o.scale.x >= 4 || o.scale.y >= 4 || o.scale.z >= 4))
+      : Array.of();
+
+    for (let i = 0; i < total; i++) {
+      const m = semuaObjekKota.at(i);
+      if (!m || m.userData._batchedHidden) continue;
+
+      const jarak = camPos.distanceTo(m.position);
+
+      // 1. Instance Streaming (RAM Management)
+      prosesInstanceStreaming(m, jarak);
+      if (m.userData._streamedOut) {
+        cDist++;
+        continue;
+      }
+
+      // 2. Distance Culling
+      if (window.rbxOptCfg.distanceCulling && jarak > maxDist) {
+        m.visible = false;
+        cDist++;
+        continue;
+      }
+
+      // 3. Frustum Culling (Hanya render yang masuk bingkai kamera)
+      if (window.rbxOptCfg.frustumCulling) {
+        const radius = Math.max(m.scale.x, m.scale.y, m.scale.z) * 1.6;
+        _sphereTmp.set(m.position, radius);
+        if (!_frustum.intersectsSphere(_sphereTmp)) {
+          m.visible = false;
+          cFrustum++;
+          continue;
+        }
+      }
+
+      // 4. Occlusion Culling (Sembunyikan objek kecil di balik tembok besar - dicek bertahap agar CPU ringan)
+      if (window.rbxOptCfg.occlusionCulling && occluders.length > 0 && jarak > 12 && (i % 6 === _occScanIndex)) {
+        const isKecil = m.scale.x < 3.5 && m.scale.y < 3.5 && m.scale.z < 3.5;
+        if (isKecil) {
+          _dirOcc.subVectors(m.position, camPos).normalize();
+          _rayOcc.set(camPos, _dirOcc);
+          _rayOcc.far = jarak - 1.5;
+          const terhalang = _rayOcc.intersectObjects(occluders, false);
+          m.userData._occluded = terhalang.length > 0;
+        } else {
+          m.userData._occluded = false;
+        }
+      }
+
+      if (m.userData._occluded) {
+        m.visible = false;
+        cOcc++;
+        continue;
+      }
+
+      m.visible = true;
+
+      // 5. Level of Detail (LOD), Material/Mipmap/Backface & Physics Sleeping
+      prosesLODObjek(m, jarak, window.rbxOptCfg.lodSystem);
+      if (!m.userData._optMatDone) {
+        m.userData._optMatDone = true;
+        window.optimalkanMaterialDanTekstur(m);
+      }
+      prosesPhysicsSleeping(m);
+      if (m.userData._isSleeping) cSleep++;
+    }
+
+    _occScanIndex = (_occScanIndex + 1) % 6;
+    _statsCulled = { frustum: cFrustum, distance: cDist, occlusion: cOcc, sleeping: cSleep };
+  }
+
+  // UI Panel Optimizer Engine (Tombol "Optimizer" di layar / shortcut Alt+O)
+  window.bukaModalOptimizer = function () {
+    let modal = document.getElementById("rbx-optimizer-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "rbx-optimizer-modal";
+      modal.style.cssText = Array.of(
+        "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);",
+        "width:440px;max-width:94vw;max-height:84vh;overflow-y:auto;",
+        "background:rgba(15,23,42,0.96);backdrop-filter:blur(12px);",
+        "border:1.5px solid #38bdf8;border-radius:14px;padding:14px;",
+        "z-index:999990;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.88);",
+        "display:none;flex-direction:column;gap:10px;font-size:11.5px;"
+      ).join("");
+      document.body.appendChild(modal);
+    }
+    modal.style.display = "flex";
+    window.renderOptimizerUI();
+  };
+
+  window.renderOptimizerUI = function () {
+    const modal = document.getElementById("rbx-optimizer-modal");
+    if (!modal) return;
+    const c = window.rbxOptCfg;
+
+    const mkChk = (key, label) =>
+      "<label style='display:flex;align-items:center;gap:6px;background:#1e293b;padding:6px 8px;border-radius:7px;cursor:pointer;'>" +
+      "<input type='checkbox' " + (c[key] ? "checked" : "") + " onchange='rbxToggleOpt(\"" + key + "\",this.checked)' style='width:auto;margin:0;'>" +
+      "<span>" + label + "</span></label>";
+
+    modal.innerHTML = Array.of(
+      "<div style='display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:6px;'>",
+      "<b style='color:#38bdf8;font-size:13px;'>ENGINE OPTIMIZER PRO (FPS: <span id='opt-fps-live'>" + _fpsSekarang + "</span>)</b>",
+      "<button type='button' onclick='document.getElementById(\"rbx-optimizer-modal\").style.display=\"none\"' style='width:auto;margin:0;padding:3px 9px;background:#dc2626;color:#fff;border-radius:6px;'>X</button></div>",
+
+      "<div id='opt-live-stats' style='background:#090d16;border:1px solid #334155;border-radius:8px;padding:7px;font-size:10.5px;color:#94a3b8;text-align:center;'>",
+      "Culled — Frustum: 0 | Distance: 0 | Occlusion: 0 | Sleep: 0</div>",
+
+      "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;'>",
+      mkChk("enabled", "Master Optimizer"),
+      mkChk("frustumCulling", "Frustum Culling"),
+      mkChk("occlusionCulling", "Occlusion Culling"),
+      mkChk("distanceCulling", "Distance Culling"),
+      mkChk("atmosphereFog", "Atmosphere Fog"),
+      mkChk("lodSystem", "Auto LOD (Detail)"),
+      mkChk("mipmapping", "Texture Mipmapping"),
+      mkChk("backfaceCulling", "Backface Culling"),
+      mkChk("instanceStreaming", "Instance Streaming"),
+      mkChk("objectPooling", "Object Pooling"),
+      mkChk("physicsSleeping", "Physics Sleeping"),
+      mkChk("gpuInstancing", "GPU Instancing"),
+      "</div>",
+
+      "<div style='background:#1e293b;padding:8px;border-radius:8px;display:grid;gap:6px;'>",
+      "<label>Render Distance (" + c.renderDistance + "m):<input type='range' min='60' max='600' step='10' value='" + c.renderDistance + "' oninput='rbxSlideOpt(\"renderDistance\",this.value)'></label>",
+      "<label>LOD Distance (" + c.lodDistance + "m):<input type='range' min='30' max='250' step='5' value='" + c.lodDistance + "' oninput='rbxSlideOpt(\"lodDistance\",this.value)'></label>",
+      "</div>",
+
+      "<button type='button' onclick='jalankanGpuInstancingStatis()' style='background:#0284c7;color:#fff;margin:0;padding:7px;border-radius:8px;font-weight:700;'>Terapkan GPU Instancing Batching Sekarang</button>"
+    ).join("");
+  };
+
+  window.rbxToggleOpt = (k, v) => {
+    window.rbxOptCfg[k] = !!v;
+    window.simpanRbxOptCfg();
+    window.terapkanAtmosphereFog();
+    if (k === "gpuInstancing" || k === "enabled") window.jalankanGpuInstancingStatis();
+  };
+
+  window.rbxSlideOpt = (k, v) => {
+    window.rbxOptCfg[k] = Number(v);
+    window.simpanRbxOptCfg();
+    window.terapkanAtmosphereFog();
+    window.renderOptimizerUI();
+  };
+
+  // Pasang tombol Optimizer ke kotak MENU utama + Shortcut Alt+O
+  setTimeout(() => {
+    const gridMenu = document.getElementById("hud-compact-grid");
+    if (gridMenu && !document.getElementById("btn-hud-optimizer")) {
+      const btn = document.createElement("button");
+      btn.id = "btn-hud-optimizer";
+      btn.type = "button";
+      btn.className = "hud-ico-btn";
+      btn.title = "Engine Optimizer (Alt+O)";
+      btn.innerHTML =
+        "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#34d399' stroke-width='2'><polygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/></svg>" +
+        "<span>Boost</span>";
+      btn.onclick = () => window.bukaModalOptimizer();
+      gridMenu.appendChild(btn);
+    }
+    window.terapkanAtmosphereFog();
+  }, 600);
+
+  window.addEventListener("keydown", e => {
+    if (e.altKey && e.code === "KeyO") {
+      e.preventDefault();
+      window.bukaModalOptimizer();
     }
   });
 
-  _optObjekTampil = tampil;
-  _optObjekCull = terCull;
-}
+  // Loop Utama Optimizer & Penghitung FPS Real-Time
+  (function loopOptimizerEngine() {
+    requestAnimationFrame(loopOptimizerEngine);
+    _frameCount++;
+    const now = performance.now();
+    if (now - _lastFpsTime >= 500) {
+      _fpsSekarang = Math.round((_frameCount * 1000) / (now - _lastFpsTime));
+      _frameCount = 0;
+      _lastFpsTime = now;
 
-function bersihkanMemoriOptimizer() {
-  if (typeof daftarApiJet !== "undefined") {
-    while (daftarApiJet.length > 24) {
-      const item = daftarApiJet.shift();
-      if (item && item.mesh && typeof scene !== "undefined") {
-        scene.remove(item.mesh);
+      const elFps = document.getElementById("opt-fps-live");
+      if (elFps) elFps.textContent = _fpsSekarang;
+      const elStat = document.getElementById("opt-live-stats");
+      if (elStat) {
+        elStat.textContent =
+          "Culled — Frustum: " + _statsCulled.frustum +
+          " | Distance: " + _statsCulled.distance +
+          " | Occlusion: " + _statsCulled.occlusion +
+          " | Sleep: " + _statsCulled.sleeping;
       }
     }
-  }
-  if (typeof daftarLedakan !== "undefined") {
-    while (daftarLedakan.length > 32) {
-      const item = daftarLedakan.shift();
-      if (item && item.mesh && typeof scene !== "undefined") {
-        scene.remove(item.mesh);
-      }
-    }
-  }
-  if (typeof renderer !== "undefined" && renderer.renderLists) {
-    renderer.renderLists.dispose();
-  }
-  if (typeof status === "undefined") {
-    const st = document.getElementById("status");
-    if (st) st.innerText = "Memori render dibersihkan";
-  }
-  sinkronTampilanPanelOptimizer();
-}
-function buatPanelOptimizer() {
-  if (document.getElementById("opt-pro-panel")) return;
-
-  const panel = document.createElement("div");
-  panel.id = "opt-pro-panel";
-  panel.style.cssText = [
-    "position:fixed;top:14px;left:14px;width:270px;",
-    "background:rgba(15,23,42,0.94);",
-    "border:1px solid #22c55e;border-radius:12px;",
-    "color:#f1f5f9;font-size:0.78em;z-index:5800;",
-    "box-shadow:0 12px 30px rgba(0,0,0,0.65);",
-    "display:none;overflow:hidden;"
-  ].join("");
-
-  const html = [
-    "<div id='opt-head' style='display:flex;",
-    "justify-content:space-between;align-items:center;",
-    "padding:7px 10px;background:#1e293b;cursor:grab;'>",
-    "<b style='color:#4ade80;'>OPTIMIZER PRO (F8)</b>",
-    "<button onclick='togglePanelOptimizer()'",
-    " style='width:auto;margin:0;padding:1px 7px;'>X</button>",
-    "</div>",
-    "<div style='padding:9px;display:grid;gap:6px;'>",
-    "<div id='opt-stats' style='font-family:monospace;",
-    "background:#090d16;padding:6px;border-radius:6px;",
-    "color:#86efac;'>FPS: 60 | 16.6 ms</div>",
-    "<select id='opt-preset'",
-    " onchange='terapkanPresetOptimizer(this.value)'>",
-    "<option value='ultra'>Preset: Ultra</option>",
-    "<option value='seimbang'>Preset: Seimbang</option>",
-    "<option value='ringan'>Preset: Ringan</option>",
-    "<option value='kentang'>Preset: Kentang</option>",
-    "</select>",
-    "<label style='display:flex;gap:6px;align-items:center;'>",
-    "<input type='checkbox' id='opt-autofps'",
-    " onchange='ubahOpsiOptimizer()'>",
-    "<span>Auto-FPS Governor</span></label>",
-    "<label style='display:flex;gap:6px;align-items:center;'>",
-    "<input type='checkbox' id='opt-cull'",
-    " onchange='ubahOpsiOptimizer()'>",
-    "<span>Smart Culling & LOD</span></label>",
-    "<button onclick='bersihkanMemoriOptimizer()'",
-    " style='margin:0;padding:5px;background:#0f766e;'>",
-    "Bersihkan Memori GPU</button></div>"
-  ];
-  panel.innerHTML = html.join("");
-  document.body.appendChild(panel);
-
-  let drag = false, sx = 0, sy = 0, ol = 0, ot = 0;
-  const head = document.getElementById("opt-head");
-  head.addEventListener("mousedown", e => {
-    if (e.target.tagName === "BUTTON") return;
-    drag = true;
-    const r = panel.getBoundingClientRect();
-    sx = e.clientX;
-    sy = e.clientY;
-    ol = r.left;
-    ot = r.top;
-  });
-  window.addEventListener("mousemove", e => {
-    if (!drag) return;
-    const nx = Math.max(0, ol + e.clientX - sx);
-    const ny = Math.max(0, ot + e.clientY - sy);
-    panel.style.left = nx + "px";
-    panel.style.top = ny + "px";
-  });
-  window.addEventListener("mouseup", () => {
-    drag = false;
-  });
-}
-
-function ubahOpsiOptimizer() {
-  const cbAuto = document.getElementById("opt-autofps");
-  const cbCull = document.getElementById("opt-cull");
-  if (cbAuto) cfgOptimizer.autoFps = cbAuto.checked;
-  if (cbCull) cfgOptimizer.cullAktif = cbCull.checked;
-  simpanConfigOptimizer();
-  updateCullingDanLodOptimizer();
-}
-
-function sinkronTampilanPanelOptimizer() {
-  const sel = document.getElementById("opt-preset");
-  const cbAuto = document.getElementById("opt-autofps");
-  const cbCull = document.getElementById("opt-cull");
-  if (sel) sel.value = cfgOptimizer.preset;
-  if (cbAuto) cbAuto.checked = !!cfgOptimizer.autoFps;
-  if (cbCull) cbCull.checked = !!cfgOptimizer.cullAktif;
-
-  const statEl = document.getElementById("opt-stats");
-  if (!statEl) return;
-  const info = typeof renderer !== "undefined" && renderer.info
-    ? renderer.info
-    : null;
-  const calls = info && info.render ? info.render.calls : 0;
-  const geo = info && info.memory ? info.memory.geometries : 0;
-  statEl.textContent =
-    "FPS: " + Math.round(_optFpsSaatIni) +
-    " | " + _optMsFrame.toFixed(1) + " ms\n" +
-    "Tampil: " + _optObjekTampil +
-    " | Cull: " + _optObjekCull + "\n" +
-    "Draw: " + calls + " | Geo: " + geo;
-}
-
-function togglePanelOptimizer() {
-  const panel = document.getElementById("opt-pro-panel");
-  if (!panel) return;
-  const buka = panel.style.display === "none";
-  cfgOptimizer.hudTampil = buka;
-  panel.style.display = buka ? "block" : "none";
-  simpanConfigOptimizer();
-  if (buka) sinkronTampilanPanelOptimizer();
-}
-
-function jalankanAutoGovernorOptimizer() {
-  if (!cfgOptimizer.autoFps) return;
-  if (_optCooldownAuto > 0) {
-    _optCooldownAuto--;
-    return;
-  }
-  const urutan = ["ultra", "seimbang", "ringan", "kentang"];
-  const idx = urutan.indexOf(cfgOptimizer.preset);
-  if (idx < 0) return;
-
-  if (_optFpsSaatIni < cfgOptimizer.targetFps - 10 && idx < 3) {
-    terapkanPresetOptimizer(urutan[idx + 1], false);
-    _optCooldownAuto = 4;
-  } else if (_optFpsSaatIni > cfgOptimizer.targetFps + 12 && idx > 0) {
-    terapkanPresetOptimizer(urutan[idx - 1], false);
-    _optCooldownAuto = 6;
-  }
-}
-
-function loopOptimizerPro() {
-  requestAnimationFrame(loopOptimizerPro);
-  if (document.hidden) return;
-
-  _optFrameCount++;
-  _optTickCull++;
-  if (_optTickCull % 10 === 0) {
-    updateCullingDanLodOptimizer();
-  }
-
-  const now = performance.now();
-  const selisih = now - _optLastSampleMs;
-  if (selisih >= 800) {
-    _optFpsSaatIni = (_optFrameCount * 1000) / selisih;
-    _optMsFrame = selisih / Math.max(1, _optFrameCount);
-    _optFrameCount = 0;
-    _optLastSampleMs = now;
-    jalankanAutoGovernorOptimizer();
-    if (cfgOptimizer.hudTampil) {
-      sinkronTampilanPanelOptimizer();
-    }
-  }
-}
-
-window.addEventListener("keydown", e => {
-  const tag = document.activeElement.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA") return;
-  if (e.code === "F8") {
-    e.preventDefault();
-    togglePanelOptimizer();
-  }
-});
-
-function initOptimizerPro() {
-  muatConfigOptimizer();
-  buatPanelOptimizer();
-  terapkanPresetOptimizer(cfgOptimizer.preset, false);
-  const panel = document.getElementById("opt-pro-panel");
-  if (panel && cfgOptimizer.hudTampil) {
-    panel.style.display = "block";
-  }
-  loopOptimizerPro();
-}
-
-initOptimizerPro();
+    jalankanSiklusCulling();
+  })();
+})();

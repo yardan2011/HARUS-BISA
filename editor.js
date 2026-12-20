@@ -1665,3 +1665,1019 @@ function pilihToolMesh(kode) {
   };
   pilihToolMesh("lc");
 })();
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (1/4)
+// =========================================================
+(function initRobloxStudioInspectorAndCSG() {
+  // 1. Tambahkan Blok Dasar (Block, Cylinder, Sphere, Wedge) ke Katalog & Geometri
+  if (typeof OBJEK_DASAR_GRATIS !== "undefined" && Array.isArray(OBJEK_DASAR_GRATIS)) {
+    const ekstraDasar = Array.of(
+      { id: "part_block", label: "Block (Part)" },
+      { id: "part_cylinder", label: "Cylinder (Silinder)" },
+      { id: "part_sphere", label: "Sphere (Bola)" },
+      { id: "part_wedge", label: "Wedge (Segitiga)" }
+    );
+    ekstraDasar.forEach(item => {
+      if (!OBJEK_DASAR_GRATIS.some(x => x.id === item.id)) {
+        OBJEK_DASAR_GRATIS.unshift(item);
+      }
+    });
+  }
+
+  if (typeof buatGeometriDanMaterial === "function" && !buatGeometriDanMaterial._rbxBaseHooked) {
+    const _asliGeoRbx = buatGeometriDanMaterial;
+    buatGeometriDanMaterial = function (jenis, warnaCustom) {
+      if (jenis === "part_block") {
+        return {
+          geo: new THREE.BoxGeometry(2, 2, 2),
+          mat: new THREE.MeshStandardMaterial({ color: warnaCustom || 0x94a3b8 }),
+          tinggiDasar: 2
+        };
+      }
+      if (jenis === "part_cylinder") {
+        return {
+          geo: new THREE.CylinderGeometry(1, 1, 2, 24),
+          mat: new THREE.MeshStandardMaterial({ color: warnaCustom || 0x38bdf8 }),
+          tinggiDasar: 2
+        };
+      }
+      if (jenis === "part_sphere") {
+        return {
+          geo: new THREE.SphereGeometry(1.1, 24, 18),
+          mat: new THREE.MeshStandardMaterial({ color: warnaCustom || 0xf43f5e }),
+          tinggiDasar: 2.2
+        };
+      }
+      if (jenis === "part_wedge") {
+        const sh = new THREE.Shape();
+        sh.moveTo(-1, -1);
+        sh.lineTo(1, -1);
+        sh.lineTo(1, 1);
+        sh.closePath();
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: 2, bevelEnabled: false });
+        geo.center();
+        return {
+          geo,
+          mat: new THREE.MeshStandardMaterial({ color: warnaCustom || 0xf59e0b }),
+          tinggiDasar: 2
+        };
+      }
+      return _asliGeoRbx(jenis, warnaCustom);
+    };
+    buatGeometriDanMaterial._rbxBaseHooked = true;
+  }
+
+  // 2. Normalisasi Properti Roblox (BasePart + Properti Khusus Tiap Jenis Objek)
+  window.rbxEnsureProps = function (m) {
+    if (!m || !m.userData) return null;
+    const u = m.userData;
+    const j = u.jenis || "part_block";
+    if (!u.rbx) {
+      const classMap = {
+        car_seat: "VehicleSeat",
+        pilot_seat: "PilotSeat",
+        wheel_std: "WheelPart",
+        wheel_monster: "MonsterWheelPart",
+        thruster: "ThrusterPart",
+        ultra_thruster: "UltraThrusterPart",
+        jet_turbine: "JetEnginePart",
+        cannon: "WeaponPart",
+        big_cannon: "HeavyWeaponPart",
+        spotlight_block: "SpotLightPart",
+        portal: "PortalPart"
+      };
+      u.rbx = {
+        className: u.isUnion ? "UnionOperation" : (u.isNegative ? "NegativePart" : (classMap[j] || "Part")),
+        archivable: true,
+        canTouch: true,
+        canQuery: true,
+        massless: false,
+        locked: false,
+        density: 1.0,
+        friction: 0.5,
+        elasticity: 0.2,
+        collisionGroup: "Default",
+        linVel: Array.of(0, 0, 0),
+        angVel: Array.of(0, 0, 0),
+        pivotOffset: Array.of(0, 0, 0),
+        surfaceTop: "Smooth",
+        surfaceBottom: "Smooth",
+        tags: "",
+        attributes: {},
+        // Properti Khusus Berdasarkan Jenis Objek
+        special: {
+          maxSpeed: j === "wheel_monster" ? 55 : 40,
+          steerAngle: 28,
+          suspensionHeight: 0.5,
+          thrustForce: j === "jet_turbine" ? 120 : 65,
+          firePower: j === "big_cannon" ? 12 : 7,
+          cooldown: 0.5,
+          lightRange: 35,
+          lightBrightness: 2.0,
+          walkSpeed: 16,
+          jumpPower: 50
+        }
+      };
+    }
+    if (u.isUnion) u.rbx.className = "UnionOperation";
+    else if (u.isNegative) u.rbx.className = "NegativePart";
+    return u.rbx;
+  };
+
+  // Terapkan Efek Properti Roblox ke Mesh 3D (agar langsung berfungsi & terlihat)
+  window.rbxApplyVisualAndPhysics = function (m) {
+    if (!m) return;
+    const p = window.rbxEnsureProps(m);
+    if (m.userData.isNegative) {
+      m.material.color.setHex(0xef4444);
+      m.material.transparent = true;
+      m.material.opacity = 0.42;
+      m.userData.collision = false;
+    }
+    m.material.needsUpdate = true;
+  };
+
+  // Sinkronkan Penyimpanan & Publish Plot agar Semua Properti + Geometri CSG Tersimpan & Terlihat Orang Lain
+  if (typeof rekamSnapshotEditMode === "function" && !rekamSnapshotEditMode._rbxPropHooked) {
+    const _asliSnap = rekamSnapshotEditMode;
+    rekamSnapshotEditMode = function () {
+      _asliSnap();
+      if (!Array.isArray(snapshotEditMode)) return;
+      semuaObjekKota.forEach((m, idx) => {
+        if (!snapshotEditMode[idx]) return;
+        snapshotEditMode[idx].rbxProps = JSON.parse(JSON.stringify(window.rbxEnsureProps(m)));
+        snapshotEditMode[idx].transparency = Number(m.userData.transparency) || 0;
+        snapshotEditMode[idx].reflectance = Number(m.userData.reflectance) || 0;
+        snapshotEditMode[idx].isNegative = !!m.userData.isNegative;
+        snapshotEditMode[idx].isUnion = !!m.userData.isUnion;
+        if (m.userData.isUnion && m.geometry && m.geometry.attributes.position) {
+          snapshotEditMode[idx].csgPos = Array.from(m.geometry.attributes.position.array);
+        }
+      });
+    };
+    rekamSnapshotEditMode._rbxPropHooked = true;
+  }
+
+  function pulihkanExtraRbxPadaMesh(m, d) {
+    if (!m || !d) return;
+    if (d.rbxProps) m.userData.rbx = JSON.parse(JSON.stringify(d.rbxProps));
+    if (d.isNegative) m.userData.isNegative = true;
+    if (d.isUnion && Array.isArray(d.csgPos)) {
+      m.userData.isUnion = true;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(d.csgPos, 3));
+      geo.computeVertexNormals();
+      m.geometry.dispose();
+      m.geometry = geo;
+    }
+    if (d.transparency > 0) {
+      m.userData.transparency = d.transparency;
+      m.material.transparent = true;
+      m.material.opacity = 1 - d.transparency;
+    }
+    if (d.reflectance > 0) {
+      m.userData.reflectance = d.reflectance;
+      m.material.metalness = d.reflectance;
+    }
+    window.rbxApplyVisualAndPhysics(m);
+  }
+
+  if (typeof pulihkanDariSnapshotEditMode === "function" && !pulihkanDariSnapshotEditMode._rbxHooked) {
+    const _asliPulih = pulihkanDariSnapshotEditMode;
+    pulihkanDariSnapshotEditMode = function () {
+      const snapCopy = Array.isArray(snapshotEditMode) ? snapshotEditMode.slice() : Array.of();
+      _asliPulih();
+      semuaObjekKota.forEach((m, i) => pulihkanExtraRbxPadaMesh(m, snapCopy[i]));
+    };
+    pulihkanDariSnapshotEditMode._rbxHooked = true;
+  }
+
+  if (typeof savePlotAktif === "function" && !savePlotAktif._rbxSaveHooked) {
+    const _asliSavePlot = savePlotAktif;
+    savePlotAktif = function () {
+      _asliSavePlot();
+      if (typeof daftarPlot === "undefined" || !plotAktifId) return;
+      const plot = daftarPlot.find(p => p.id === plotAktifId);
+      if (!plot || !Array.isArray(plot.objek)) return;
+      semuaObjekKota.forEach((m, idx) => {
+        if (!plot.objek[idx]) return;
+        plot.objek[idx].rbxProps = JSON.parse(JSON.stringify(window.rbxEnsureProps(m)));
+        plot.objek[idx].transparency = Number(m.userData.transparency) || 0;
+        plot.objek[idx].reflectance = Number(m.userData.reflectance) || 0;
+        plot.objek[idx].isNegative = !!m.userData.isNegative;
+        plot.objek[idx].isUnion = !!m.userData.isUnion;
+        if (m.userData.isUnion && m.geometry && m.geometry.attributes.position) {
+          plot.objek[idx].csgPos = Array.from(m.geometry.attributes.position.array);
+        }
+      });
+      if (typeof simpanSemuaDataPlot === "function") simpanSemuaDataPlot();
+    };
+    savePlotAktif._rbxSaveHooked = true;
+  }
+
+  if (typeof pilihDanMuatPlot === "function" && !pilihDanMuatPlot._rbxLoadHooked) {
+    const _asliMuatPlot = pilihDanMuatPlot;
+    pilihDanMuatPlot = function (id) {
+      _asliMuatPlot(id);
+      const plot = typeof daftarPlot !== "undefined" ? daftarPlot.find(p => p.id === id) : null;
+      if (plot && Array.isArray(plot.objek)) {
+        semuaObjekKota.forEach((m, idx) => pulihkanExtraRbxPadaMesh(m, plot.objek[idx]));
+      }
+    };
+    pilihDanMuatPlot._rbxLoadHooked = true;
+  }
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (2A)
+// =========================================================
+  function ekstrakSegitigaWorld(mesh) {
+    mesh.updateMatrixWorld(true);
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const pos = src.attributes.position;
+    const tris = Array.of();
+    for (let i = 0; i < pos.count; i += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1).applyMatrix4(mesh.matrixWorld);
+      const c = new THREE.Vector3().fromBufferAttribute(pos, i + 2).applyMatrix4(mesh.matrixWorld);
+      const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
+      tris.push({ a, b, c, n });
+    }
+    src.dispose();
+    return tris;
+  }
+
+  function belahTrisDenganPlane(tris, planeNormal, planeD, ambilDepan) {
+    const out = Array.of();
+    const dist = p => planeNormal.dot(p) - planeD;
+    const lerpPt = (p1, p2, d1, d2) => new THREE.Vector3().lerpVectors(p1, p2, d1 / (d1 - d2));
+
+    tris.forEach(t => {
+      const pts = Array.of(t.a, t.b, t.c);
+      const poly = Array.of();
+      for (let i = 0; i < 3; i++) {
+        const p1 = pts.at(i);
+        const p2 = pts.at((i + 1) % 3);
+        const d1 = dist(p1) * (ambilDepan ? 1 : -1);
+        const d2 = dist(p2) * (ambilDepan ? 1 : -1);
+        if (d1 >= -1e-5) poly.push(p1);
+        if ((d1 > 1e-5 && d2 < -1e-5) || (d1 < -1e-5 && d2 > 1e-5)) {
+          poly.push(lerpPt(p1, p2, d1, d2));
+        }
+      }
+      for (let k = 1; k + 1 < poly.length; k++) {
+        out.push({ a: poly.at(0), b: poly.at(k), c: poly.at(k + 1), n: t.n.clone() });
+      }
+    });
+    return out;
+  }
+
+  function potongMeshDenganPemotong(targetTris, cutterMesh, modeIntersect) {
+    cutterMesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromBufferAttribute(cutterMesh.geometry.attributes.position);
+    const invCut = cutterMesh.matrixWorld.clone().invert();
+    const min = box.min;
+    const max = box.max;
+
+    const planes = Array.of(
+      { n: new THREE.Vector3(1, 0, 0), d: max.x },
+      { n: new THREE.Vector3(-1, 0, 0), d: -min.x },
+      { n: new THREE.Vector3(0, 1, 0), d: max.y },
+      { n: new THREE.Vector3(0, -1, 0), d: -min.y },
+      { n: new THREE.Vector3(0, 0, 1), d: max.z },
+      { n: new THREE.Vector3(0, 0, -1), d: -min.z }
+    );
+
+    let sisa = targetTris.map(t => ({
+      a: t.a.clone().applyMatrix4(invCut),
+      b: t.b.clone().applyMatrix4(invCut),
+      c: t.c.clone().applyMatrix4(invCut),
+      n: t.n.clone()
+    }));
+
+    if (modeIntersect) {
+      planes.forEach(pl => {
+        sisa = belahTrisDenganPlane(sisa, pl.n, pl.d, false);
+      });
+    } else {
+      let dalam = sisa.slice();
+      const luarKumpul = Array.of();
+      planes.forEach(pl => {
+        const diLuar = belahTrisDenganPlane(dalam, pl.n, pl.d, true);
+        diLuar.forEach(x => luarKumpul.push(x));
+        dalam = belahTrisDenganPlane(dalam, pl.n, pl.d, false);
+      });
+      const boxPositif = new THREE.Box3();
+      targetTris.forEach(t => {
+        boxPositif.expandByPoint(t.a);
+        boxPositif.expandByPoint(t.b);
+        boxPositif.expandByPoint(t.c);
+      });
+      const cutTrisLokal = ekstrakSegitigaWorld(cutterMesh).map(t => ({
+        a: t.a.clone().applyMatrix4(invCut),
+        b: t.b.clone().applyMatrix4(invCut),
+        c: t.c.clone().applyMatrix4(invCut),
+        n: t.n.clone().negate()
+      }));
+      cutTrisLokal.forEach(ct => {
+        const midWorld = ct.a.clone().add(ct.b).add(ct.c).divideScalar(3).applyMatrix4(cutterMesh.matrixWorld);
+        if (boxPositif.containsPoint(midWorld)) {
+          luarKumpul.push({ a: ct.c, b: ct.b, c: ct.a, n: ct.n });
+        }
+      });
+      sisa = luarKumpul;
+    }
+
+    return sisa.map(t => ({
+      a: t.a.applyMatrix4(cutterMesh.matrixWorld),
+      b: t.b.applyMatrix4(cutterMesh.matrixWorld),
+      c: t.c.applyMatrix4(cutterMesh.matrixWorld),
+      n: t.n
+    }));
+  }
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (2B)
+// =========================================================
+  window.csgNegateSeleksi = function () {
+    if (!objekTerpilihList || objekTerpilihList.length === 0) return;
+    objekTerpilihList.forEach(m => {
+      const lama = ambilState(m);
+      m.userData.isNegative = !m.userData.isNegative;
+      if (m.userData.isNegative) {
+        m.userData._prevHex = "#" + m.material.color.getHexString();
+        m.userData._prevCol = m.userData.collision;
+        m.material.color.setHex(0xef4444);
+        m.material.transparent = true;
+        m.material.opacity = 0.42;
+        m.userData.collision = false;
+      } else {
+        m.material.color.set(m.userData._prevHex || "#94a3b8");
+        m.material.transparent = false;
+        m.material.opacity = 1.0;
+        m.userData.collision = m.userData._prevCol !== undefined ? m.userData._prevCol : true;
+      }
+      window.rbxEnsureProps(m);
+      if (typeof rekamHistory === "function") rekamHistory("ubah", m, lama, ambilState(m));
+    });
+    if (typeof renderOutlinerUI === "function") renderOutlinerUI();
+    if (typeof window.rbxRenderPropertiesUI === "function") window.rbxRenderPropertiesUI();
+  };
+
+  window.csgUnionSeleksi = function (modeIntersect) {
+    if (!objekTerpilihList || objekTerpilihList.length < 2) {
+      return alert("Pilih minimal 2 objek (misal 1 Part Positif + 1 NegativePart) untuk Union / Intersect!");
+    }
+    const positif = objekTerpilihList.filter(m => !m.userData.isNegative);
+    const negatif = objekTerpilihList.filter(m => !!m.userData.isNegative);
+    if (positif.length === 0) return alert("Minimal harus ada 1 objek Positif!");
+
+    const utama = positif.at(0);
+    const arsipBahan = objekTerpilihList.map(m => ({
+      jenis: m.userData.jenis,
+      isNegative: !!m.userData.isNegative,
+      x: m.position.x, y: m.position.y, z: m.position.z,
+      rx: (m.rotation.x * 180) / Math.PI,
+      ry: (m.rotation.y * 180) / Math.PI,
+      rz: (m.rotation.z * 180) / Math.PI,
+      sx: m.scale.x, sy: m.scale.y, sz: m.scale.z,
+      warna: m.userData._prevHex || ("#" + m.material.color.getHexString()),
+      materialType: m.userData.materialType || "plastic",
+      anchored: !!m.userData.anchored,
+      collision: m.userData.collision !== false
+    }));
+
+    let gabunganTris = Array.of();
+    if (modeIntersect && positif.length >= 2) {
+      gabunganTris = ekstrakSegitigaWorld(positif.at(0));
+      for (let i = 1; i < positif.length; i++) {
+        gabunganTris = potongMeshDenganPemotong(gabunganTris, positif.at(i), true);
+      }
+    } else {
+      positif.forEach(p => {
+        ekstrakSegitigaWorld(p).forEach(t => gabunganTris.push(t));
+      });
+      negatif.forEach(neg => {
+        gabunganTris = potongMeshDenganPemotong(gabunganTris, neg, false);
+      });
+    }
+
+    if (gabunganTris.length === 0) return alert("Hasil potongan kosong (objek terpotong habis)!");
+
+    const invUtama = utama.matrixWorld.clone().invert();
+    const posArr = Array.of();
+    gabunganTris.forEach(t => {
+      Array.of(t.a, t.b, t.c).forEach(v => {
+        const lv = v.clone().applyMatrix4(invUtama);
+        posArr.push(lv.x, lv.y, lv.z);
+      });
+    });
+
+    const geoBaru = new THREE.BufferGeometry();
+    geoBaru.setAttribute("position", new THREE.Float32BufferAttribute(posArr, 3));
+    geoBaru.computeVertexNormals();
+
+    utama.geometry.dispose();
+    utama.geometry = geoBaru;
+    utama.userData.isUnion = true;
+    utama.userData.isNegative = false;
+    utama.userData._unionSource = arsipBahan;
+    utama.userData.namaCustom = modeIntersect ? "IntersectOperation" : "UnionOperation";
+    window.rbxEnsureProps(utama);
+
+    objekTerpilihList.forEach(m => {
+      if (m === utama) return;
+      scene.remove(m);
+      const idx = semuaObjekKota.indexOf(m);
+      if (idx > -1) semuaObjekKota.splice(idx, 1);
+    });
+
+    if (typeof pilihObjek === "function") pilihObjek(utama, false);
+    if (typeof buatGagang3D === "function") buatGagang3D(utama);
+    if (typeof renderOutlinerUI === "function") renderOutlinerUI();
+    if (typeof window.rbxRenderPropertiesUI === "function") window.rbxRenderPropertiesUI();
+  };
+
+  window.csgSeparateSeleksi = function () {
+    if (!objekTerpilih || !objekTerpilih.userData.isUnion || !Array.isArray(objekTerpilih.userData._unionSource)) {
+      return alert("Pilih objek hasil UnionOperation untuk dipisahkan!");
+    }
+    const targetUnion = objekTerpilih;
+    const sumber = targetUnion.userData._unionSource;
+    scene.remove(targetUnion);
+    const idx = semuaObjekKota.indexOf(targetUnion);
+    if (idx > -1) semuaObjekKota.splice(idx, 1);
+
+    if (typeof hapusHighlight === "function") hapusHighlight();
+    sumber.forEach(d => {
+      const m = taruhObjek(d.jenis, d.x, d.z, d);
+      if (m) {
+        if (d.isNegative) {
+          m.userData.isNegative = true;
+          window.rbxApplyVisualAndPhysics(m);
+        }
+        if (typeof pilihObjek === "function") pilihObjek(m, true);
+      }
+    });
+    if (typeof renderOutlinerUI === "function") renderOutlinerUI();
+    if (typeof window.rbxRenderPropertiesUI === "function") window.rbxRenderPropertiesUI();
+  };
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (3A)
+// =========================================================
+  const RBX_ICONS = {
+    arrow: "<svg width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><polyline points='6 9 12 15 18 9'/></svg>",
+    appearance: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#38bdf8' stroke-width='2'><circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3'/></svg>",
+    data: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#facc15' stroke-width='2'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'/></svg>",
+    transform: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#4ade80' stroke-width='2'><polyline points='5 9 2 12 5 15'/><polyline points='9 5 12 2 15 5'/><polyline points='15 19 12 22 9 19'/><polyline points='19 9 22 12 19 15'/><line x1='2' y1='12' x2='22' y2='12'/><line x1='12' y1='2' x2='12' y2='22'/></svg>",
+    behavior: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#fb923c' stroke-width='2'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M9 12l2 2 4-4'/></svg>",
+    assembly: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#c084fc' stroke-width='2'><polygon points='12 2 2 7 12 12 22 7 12 2'/><polyline points='2 17 12 22 22 17'/><polyline points='2 12 12 17 22 12'/></svg>",
+    surface: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#f472b6' stroke-width='2'><rect x='3' y='3' width='7' height='7'/><rect x='14' y='3' width='7' height='7'/><rect x='14' y='14' width='7' height='7'/><rect x='3' y='14' width='7' height='7'/></svg>",
+    special: "<svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#2dd4bf' stroke-width='2'><polygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/></svg>"
+  };
+
+  function buatJendelaPropertiesRoblox() {
+    if (document.getElementById("rbx-properties-win")) return;
+    const win = document.createElement("div");
+    win.id = "rbx-properties-win";
+    win.className = "draggable-panel";
+    win.style.cssText = Array.of(
+      "position:fixed;bottom:14px;right:12px;width:275px;max-width:92vw;",
+      "max-height:48vh;background:rgba(15,23,42,0.92);backdrop-filter:blur(12px);",
+      "border:1px solid rgba(56,189,248,0.45);border-radius:12px;",
+      "box-shadow:0 12px 34px rgba(0,0,0,0.75);z-index:220;display:none;",
+      "color:#f1f5f9;font-size:11px;overflow:hidden;flex-direction:column;"
+    ).join("");
+
+    win.innerHTML = Array.of(
+      "<div class='panel-header' style='padding:6px 9px;display:flex;justify-content:space-between;align-items:center;'>",
+      "<span style='display:flex;align-items:center;gap:5px;'>", RBX_ICONS.behavior, " PROPERTIES</span>",
+      "<button type='button' class='btn-min' onclick='toggleMinimizePanel(this)'>-</button>",
+      "</div>",
+      "<div class='panel-body' style='padding:6px;overflow-y:auto;display:grid;gap:5px;'>",
+      "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:3px;'>",
+      "<button type='button' title='Negate (Ctrl+Shift+N)' onclick='csgNegateSeleksi()' style='margin:0;padding:4px 2px;font-size:10px;background:#991b1b;color:#fff;'>Negate</button>",
+      "<button type='button' title='Union (Ctrl+Shift+G)' onclick='csgUnionSeleksi(false)' style='margin:0;padding:4px 2px;font-size:10px;background:#0284c7;color:#fff;'>Union</button>",
+      "<button type='button' title='Intersect' onclick='csgUnionSeleksi(true)' style='margin:0;padding:4px 2px;font-size:10px;background:#0f766e;color:#fff;'>Intersect</button>",
+      "<button type='button' title='Separate (Ctrl+Shift+U)' onclick='csgSeparateSeleksi()' style='margin:0;padding:4px 2px;font-size:10px;background:#475569;color:#fff;'>Separate</button>",
+      "</div>",
+      "<input type='text' id='rbx-prop-search' placeholder='Filter Properties...' style='margin:0;padding:4px 7px;font-size:10.5px;'>",
+      "<div id='rbx-prop-tree' style='display:grid;gap:4px;'></div>",
+      "</div>"
+    ).join("");
+
+    document.body.appendChild(win);
+    document.getElementById("rbx-prop-search").oninput = () => window.rbxRenderPropertiesUI();
+    if (typeof aktifkanDraggablePanels === "function") aktifkanDraggablePanels();
+  }
+
+  function buatKategoriAccordion(judul, iconSvg, rowsHtml) {
+    const inpSearch = document.getElementById("rbx-prop-search");
+    const filter = inpSearch ? inpSearch.value.toLowerCase() : "";
+    const cocok = rowsHtml.filter(r => !filter || r.label.toLowerCase().includes(filter));
+    if (cocok.length === 0) return "";
+
+    const isi = cocok.map(r => Array.of(
+      "<div style='display:grid;grid-template-columns:108px 1fr;gap:4px;align-items:center;",
+      "padding:3px 6px;border-bottom:1px solid rgba(51,65,85,0.45);background:rgba(15,23,42,0.55);'>",
+      "<span style='color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' title='", r.label, "'>", r.label, "</span>",
+      "<div>", r.control, "</div></div>"
+    ).join("")).join("");
+
+    return Array.of(
+      "<details open style='border:1px solid #334155;border-radius:7px;overflow:hidden;background:#1e293b;'>",
+      "<summary style='padding:4px 7px;cursor:pointer;font-weight:700;color:#38bdf8;display:flex;align-items:center;gap:5px;list-style:none;'>",
+      RBX_ICONS.arrow, iconSvg, "<span>", judul, "</span></summary>",
+      "<div>", isi, "</div></details>"
+    ).join("");
+  }
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (3B)
+// =========================================================
+  window.rbxRenderPropertiesUI = function () {
+    buatJendelaPropertiesRoblox();
+    const tree = document.getElementById("rbx-prop-tree");
+    if (!tree) return;
+
+    if (!objekTerpilih) {
+      const selWaktu = document.getElementById("pilih-waktu");
+      const jam = selWaktu ? selWaktu.value : "siang";
+      tree.innerHTML = buatKategoriAccordion("Lighting (Environment)", RBX_ICONS.appearance, Array.of(
+        {
+          label: "TimeOfDay",
+          control: "<select onchange=\"document.getElementById('pilih-waktu').value=this.value;ubahWaktu();\" style='margin:0;padding:2px;'>" +
+            "<option value='siang' " + (jam === "siang" ? "selected" : "") + ">14:00 (Siang)</option>" +
+            "<option value='sore' " + (jam === "sore" ? "selected" : "") + ">17:30 (Sore)</option>" +
+            "<option value='malam' " + (jam === "malam" ? "selected" : "") + ">00:00 (Malam)</option>" +
+            "<option value='neon' " + (jam === "neon" ? "selected" : "") + ">Neon Night</option></select>"
+        },
+        {
+          label: "Brightness",
+          control: "<input type='number' step='0.1' value='" + (typeof matahari !== "undefined" ? matahari.intensity.toFixed(2) : "1.0") + "' oninput='if(typeof matahari!==\"undefined\")matahari.intensity=parseFloat(this.value)||1' style='margin:0;padding:2px;'>"
+        }
+      ));
+      return;
+    }
+
+    const m = objekTerpilih;
+    const p = window.rbxEnsureProps(m);
+    const j = m.userData.jenis || "part_block";
+    const hexColor = "#" + m.material.color.getHexString();
+    const deg = 180 / Math.PI;
+
+    const htmlAppearance = buatKategoriAccordion("Appearance", RBX_ICONS.appearance, Array.of(
+      { label: "Color", control: "<input type='color' value='" + hexColor + "' oninput='rbxSetProp(\"color\",this.value)' style='height:20px;margin:0;'>" },
+      {
+        label: "Material",
+        control: "<select onchange='rbxSetProp(\"material\",this.value)' style='margin:0;padding:2px;'>" +
+          Array.of("plastic", "wood", "metal", "glass", "neon", "stone", "lava", "hologram").map(mt =>
+            "<option value='" + mt + "' " + ((m.userData.materialType || "plastic") === mt ? "selected" : "") + ">" + mt.toUpperCase() + "</option>"
+          ).join("") + "</select>"
+      },
+      { label: "Transparency", control: "<input type='number' min='0' max='0.95' step='0.05' value='" + (m.userData.transparency || 0) + "' oninput='rbxSetProp(\"transparency\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "Reflectance", control: "<input type='number' min='0' max='1' step='0.05' value='" + (m.userData.reflectance || 0) + "' oninput='rbxSetProp(\"reflectance\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "CastShadow", control: "<input type='checkbox' " + (m.userData.shadow ? "checked" : "") + " onchange='rbxSetProp(\"shadow\",this.checked)'>" }
+    ));
+
+    const htmlData = buatKategoriAccordion("Data", RBX_ICONS.data, Array.of(
+      { label: "Name", control: "<input type='text' value='" + (m.userData.namaCustom || j) + "' onchange='rbxSetProp(\"name\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "Parent", control: "<input type='text' value='" + (m.userData.folder || "Folder Utama") + "' onchange='rbxSetProp(\"parent\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "Archivable", control: "<input type='checkbox' " + (p.archivable ? "checked" : "") + " onchange='rbxSetProp(\"archivable\",this.checked)'>" },
+      { label: "ClassName", control: "<span style='color:#94a3b8;font-family:monospace;'>" + p.className + "</span>" }
+    ));
+
+    const htmlTransform = buatKategoriAccordion("Transform", RBX_ICONS.transform, Array.of(
+      {
+        label: "Size",
+        control: "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:2px;'>" +
+          "<input type='number' step='0.1' value='" + m.scale.x.toFixed(2) + "' oninput='rbxSetVec(\"scale\",0,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.1' value='" + m.scale.y.toFixed(2) + "' oninput='rbxSetVec(\"scale\",1,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.1' value='" + m.scale.z.toFixed(2) + "' oninput='rbxSetVec(\"scale\",2,this.value)' style='margin:0;padding:2px;'></div>"
+      },
+      {
+        label: "Position",
+        control: "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:2px;'>" +
+          "<input type='number' step='0.25' value='" + m.position.x.toFixed(2) + "' oninput='rbxSetVec(\"pos\",0,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.25' value='" + m.position.y.toFixed(2) + "' oninput='rbxSetVec(\"pos\",1,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.25' value='" + m.position.z.toFixed(2) + "' oninput='rbxSetVec(\"pos\",2,this.value)' style='margin:0;padding:2px;'></div>"
+      },
+      {
+        label: "Orientation",
+        control: "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:2px;'>" +
+          "<input type='number' step='5' value='" + (m.rotation.x * deg).toFixed(1) + "' oninput='rbxSetVec(\"rot\",0,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='5' value='" + (m.rotation.y * deg).toFixed(1) + "' oninput='rbxSetVec(\"rot\",1,this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='5' value='" + (m.rotation.z * deg).toFixed(1) + "' oninput='rbxSetVec(\"rot\",2,this.value)' style='margin:0;padding:2px;'></div>"
+      },
+      {
+        label: "Pivot Offset",
+        control: "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:2px;'>" +
+          "<input type='number' step='0.1' value='" + p.pivotOffset.at(0) + "' oninput='rbxSetSpecial(\"pivot0\",this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.1' value='" + p.pivotOffset.at(1) + "' oninput='rbxSetSpecial(\"pivot1\",this.value)' style='margin:0;padding:2px;'>" +
+          "<input type='number' step='0.1' value='" + p.pivotOffset.at(2) + "' oninput='rbxSetSpecial(\"pivot2\",this.value)' style='margin:0;padding:2px;'></div>"
+      }
+    ));
+
+    tree.innerHTML = htmlAppearance + htmlData + htmlTransform + window.rbxRenderBagianBawah(m, p, j);
+  };
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (4A)
+// =========================================================
+  window.rbxRenderBagianBawah = function (m, p, j) {
+    const htmlBehavior = buatKategoriAccordion("Part & Behavior", RBX_ICONS.behavior, Array.of(
+      { label: "Anchored", control: "<input type='checkbox' " + (m.userData.anchored ? "checked" : "") + " onchange='rbxSetProp(\"anchored\",this.checked)'>" },
+      { label: "CanCollide", control: "<input type='checkbox' " + (m.userData.collision ? "checked" : "") + " onchange='rbxSetProp(\"collision\",this.checked)'>" },
+      { label: "CanTouch", control: "<input type='checkbox' " + (p.canTouch ? "checked" : "") + " onchange='rbxSetProp(\"canTouch\",this.checked)'>" },
+      { label: "CanQuery", control: "<input type='checkbox' " + (p.canQuery ? "checked" : "") + " onchange='rbxSetProp(\"canQuery\",this.checked)'>" },
+      { label: "Massless", control: "<input type='checkbox' " + (p.massless ? "checked" : "") + " onchange='rbxSetProp(\"massless\",this.checked)'>" },
+      { label: "Locked", control: "<input type='checkbox' " + (p.locked ? "checked" : "") + " onchange='rbxSetProp(\"locked\",this.checked)'>" },
+      { label: "Density", control: "<input type='number' step='0.1' value='" + p.density + "' oninput='rbxSetProp(\"density\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "Friction", control: "<input type='number' step='0.1' value='" + p.friction + "' oninput='rbxSetProp(\"friction\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "Elasticity", control: "<input type='number' step='0.1' value='" + p.elasticity + "' oninput='rbxSetProp(\"elasticity\",this.value)' style='margin:0;padding:2px;'>" }
+    ));
+
+    const htmlAssembly = buatKategoriAccordion("Assembly & Collision", RBX_ICONS.assembly, Array.of(
+      { label: "CollisionGroup", control: "<input type='text' value='" + p.collisionGroup + "' onchange='rbxSetProp(\"collisionGroup\",this.value)' style='margin:0;padding:2px;'>" },
+      { label: "LinearVel Y", control: "<input type='number' step='0.5' value='" + p.linVel.at(1) + "' oninput='rbxSetProp(\"linVelY\",this.value)' style='margin:0;padding:2px;'>" }
+    ));
+
+    const htmlSurface = buatKategoriAccordion("Surface & Attributes", RBX_ICONS.surface, Array.of(
+      {
+        label: "TopSurface",
+        control: "<select onchange='rbxSetProp(\"surfaceTop\",this.value)' style='margin:0;padding:2px;'>" +
+          Array.of("Smooth", "Studs", "Hinge", "Weld").map(s => "<option value='" + s + "' " + (p.surfaceTop === s ? "selected" : "") + ">" + s + "</option>").join("") + "</select>"
+      },
+      { label: "Tags", control: "<input type='text' placeholder='tag1, tag2' value='" + (p.tags || "") + "' onchange='rbxSetProp(\"tags\",this.value)' style='margin:0;padding:2px;'>" },
+      {
+        label: "Attributes",
+        control: "<button type='button' onclick='rbxTambahAttribute()' style='margin:0;padding:2px 6px;font-size:10px;background:#0284c7;'>+ Custom Attribute</button>"
+      }
+    ));
+
+    const specialRows = Array.of();
+    if (j === "wheel_std" || j === "wheel_monster") {
+      specialRows.push(
+        { label: "WheelMaxSpeed", control: "<input type='number' value='" + p.special.maxSpeed + "' oninput='rbxSetSpecial(\"maxSpeed\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "SteerAngle (Deg)", control: "<input type='number' value='" + p.special.steerAngle + "' oninput='rbxSetSpecial(\"steerAngle\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "SuspensionHeight", control: "<input type='number' step='0.1' value='" + p.special.suspensionHeight + "' oninput='rbxSetSpecial(\"suspensionHeight\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    } else if (j === "car_seat" || j === "pilot_seat") {
+      specialRows.push(
+        { label: "MaxSpeed", control: "<input type='number' value='" + p.special.maxSpeed + "' oninput='rbxSetSpecial(\"maxSpeed\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "TurnSpeed", control: "<input type='number' value='" + p.special.steerAngle + "' oninput='rbxSetSpecial(\"steerAngle\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    } else if (j === "thruster" || j === "ultra_thruster" || j === "jet_turbine" || j === "boat_motor") {
+      specialRows.push(
+        { label: "ThrustForce", control: "<input type='number' value='" + p.special.thrustForce + "' oninput='rbxSetSpecial(\"thrustForce\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    } else if (j === "cannon" || j === "big_cannon") {
+      specialRows.push(
+        { label: "BlastRadius", control: "<input type='number' value='" + p.special.firePower + "' oninput='rbxSetSpecial(\"firePower\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "Cooldown (s)", control: "<input type='number' step='0.1' value='" + p.special.cooldown + "' oninput='rbxSetSpecial(\"cooldown\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    } else if (j === "spotlight_block" || j === "lampu") {
+      specialRows.push(
+        { label: "LightRange", control: "<input type='number' value='" + p.special.lightRange + "' oninput='rbxSetSpecial(\"lightRange\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "Brightness", control: "<input type='number' step='0.2' value='" + p.special.lightBrightness + "' oninput='rbxSetSpecial(\"lightBrightness\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    } else {
+      specialRows.push(
+        { label: "WalkSpeedMod", control: "<input type='number' value='" + p.special.walkSpeed + "' oninput='rbxSetSpecial(\"walkSpeed\",this.value)' style='margin:0;padding:2px;'>" },
+        { label: "JumpPowerMod", control: "<input type='number' value='" + p.special.jumpPower + "' oninput='rbxSetSpecial(\"jumpPower\",this.value)' style='margin:0;padding:2px;'>" }
+      );
+    }
+
+    const htmlSpecial = buatKategoriAccordion("Object Specific (" + p.className + ")", RBX_ICONS.special, specialRows);
+    return htmlBehavior + htmlAssembly + htmlSurface + htmlSpecial;
+  };
+// =========================================================
+// ROBLOX STUDIO PROPERTIES + CSG SOLID MODELING SUITE (4B)
+// =========================================================
+  window.rbxSetProp = function (kunci, val) {
+    if (!objekTerpilihList || objekTerpilihList.length === 0) return;
+    objekTerpilihList.forEach(m => {
+      const p = window.rbxEnsureProps(m);
+      if (kunci === "color") {
+        m.material.color.set(val);
+        m.userData.warnaHex = val;
+      } else if (kunci === "material") {
+        if (typeof terapkanTipeMaterial === "function") terapkanTipeMaterial(m, val);
+      } else if (kunci === "transparency") {
+        const tr = Math.max(0, Math.min(0.95, parseFloat(val) || 0));
+        m.userData.transparency = tr;
+        m.material.transparent = tr > 0;
+        m.material.opacity = 1 - tr;
+      } else if (kunci === "reflectance") {
+        const rf = Math.max(0, Math.min(1, parseFloat(val) || 0));
+        m.userData.reflectance = rf;
+        m.material.metalness = rf;
+        m.material.roughness = Math.max(0.05, 1 - rf * 0.9);
+      } else if (kunci === "shadow") {
+        m.userData.shadow = !!val;
+        m.castShadow = !!val;
+        m.receiveShadow = !!val;
+      } else if (kunci === "name") {
+        m.userData.namaCustom = String(val || "").trim();
+      } else if (kunci === "parent") {
+        const fld = String(val || "").trim() || "Folder Utama";
+        m.userData.folder = fld;
+        if (typeof daftarFolderOutliner !== "undefined" && !daftarFolderOutliner.includes(fld)) {
+          daftarFolderOutliner.push(fld);
+        }
+      } else if (kunci === "anchored") {
+        m.userData.anchored = !!val;
+        m.userData.velY = 0;
+      } else if (kunci === "collision") {
+        m.userData.collision = !!val;
+      } else if (kunci === "linVelY") {
+        p.linVel = Array.of(0, parseFloat(val) || 0, 0);
+        m.userData.velY = p.linVel.at(1);
+      } else if (kunci in p) {
+        p[kunci] = val;
+      }
+      m.material.needsUpdate = true;
+    });
+    if (typeof renderOutlinerUI === "function") renderOutlinerUI();
+  };
+
+  window.rbxSetVec = function (tipe, axisIdx, val) {
+    if (!objekTerpilih) return;
+    const num = parseFloat(val);
+    if (isNaN(num)) return;
+    if (tipe === "pos") {
+      if (axisIdx === 0) objekTerpilih.position.x = num;
+      if (axisIdx === 1) objekTerpilih.position.y = num;
+      if (axisIdx === 2) objekTerpilih.position.z = num;
+    } else if (tipe === "scale") {
+      const s = Math.max(0.1, num);
+      if (axisIdx === 0) objekTerpilih.scale.x = s;
+      if (axisIdx === 1) objekTerpilih.scale.y = s;
+      if (axisIdx === 2) objekTerpilih.scale.z = s;
+    } else if (tipe === "rot") {
+      const rad = (num * Math.PI) / 180;
+      if (axisIdx === 0) objekTerpilih.rotation.x = rad;
+      if (axisIdx === 1) objekTerpilih.rotation.y = rad;
+      if (axisIdx === 2) objekTerpilih.rotation.z = rad;
+    }
+    if (typeof updatePosisiGagang === "function") updatePosisiGagang();
+  };
+
+  window.rbxSetSpecial = function (key, val) {
+    if (!objekTerpilihList || objekTerpilihList.length === 0) return;
+    const num = parseFloat(val) || 0;
+    objekTerpilihList.forEach(m => {
+      const p = window.rbxEnsureProps(m);
+      if (key === "pivot0") p.pivotOffset.splice(0, 1, num);
+      else if (key === "pivot1") p.pivotOffset.splice(1, 1, num);
+      else if (key === "pivot2") p.pivotOffset.splice(2, 1, num);
+      else p.special[key] = num;
+    });
+  };
+
+  window.rbxTambahAttribute = function () {
+    if (!objekTerpilih) return;
+    const k = prompt("Nama Attribute (misal: Harga / Level):");
+    if (!k || !k.trim()) return;
+    const v = prompt("Nilai Attribute untuk " + k.trim() + ":");
+    if (v === null) return;
+    const p = window.rbxEnsureProps(objekTerpilih);
+    p.attributes[k.trim()] = v;
+    window.rbxRenderPropertiesUI();
+  };
+
+  if (typeof pilihObjek === "function" && !pilihObjek._rbxPropHooked) {
+    const _asliPilihRbx = pilihObjek;
+    pilihObjek = function (mesh, tambahMulti) {
+      _asliPilihRbx(mesh, tambahMulti);
+      window.rbxRenderPropertiesUI();
+    };
+    pilihObjek._rbxPropHooked = true;
+  }
+
+  window.addEventListener("keydown", e => {
+    const tag = document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.code === "KeyE") {
+      setTimeout(() => {
+        const win = document.getElementById("rbx-properties-win");
+        if (win) {
+          win.style.display = modeDev ? "flex" : "none";
+          if (modeDev) window.rbxRenderPropertiesUI();
+        }
+      }, 40);
+    }
+    if (modeDev && e.ctrlKey && e.shiftKey) {
+      if (e.code === "KeyN") { e.preventDefault(); window.csgNegateSeleksi(); }
+      if (e.code === "KeyG") { e.preventDefault(); window.csgUnionSeleksi(false); }
+      if (e.code === "KeyU") { e.preventDefault(); window.csgSeparateSeleksi(); }
+    }
+  });
+
+  buatJendelaPropertiesRoblox();
+  if (typeof sinkronDropdownBuild === "function") sinkronDropdownBuild();
+})();
+// =========================================================
+// PATCH: WHEEL ROLE SELECTOR (FRONT STEER / REAR DRIVE) DI PROPERTIES
+// =========================================================
+(function initWheelRoleProperties() {
+  // 1. Tambahkan properti "wheelRole" ke dalam rbxEnsureProps
+  if (typeof window.rbxEnsureProps === "function" && !window.rbxEnsureProps._wheelRoleHooked) {
+    const _asliEnsure = window.rbxEnsureProps;
+    window.rbxEnsureProps = function (m) {
+      const p = _asliEnsure(m);
+      if (p && p.special && !p.special.wheelRole) {
+        p.special.wheelRole = "auto"; // "auto" | "front" | "rear" | "both"
+      }
+      return p;
+    };
+    window.rbxEnsureProps._wheelRoleHooked = true;
+  }
+
+  // 2. Handler untuk mengubah teks/dropdown di Properties khusus ban
+  window.rbxSetSpecialText = function (key, val) {
+    if (!objekTerpilihList || objekTerpilihList.length === 0) return;
+    objekTerpilihList.forEach(m => {
+      const p = window.rbxEnsureProps(m);
+      if (p && p.special) {
+        p.special[key] = String(val);
+      }
+    });
+    if (typeof window.rbxRenderPropertiesUI === "function") {
+      window.rbxRenderPropertiesUI();
+    }
+  };
+
+  // 3. Suntikkan dropdown "WheelRole" di bagian atas Object Specific saat klik Ban
+  if (typeof window.rbxRenderBagianBawah === "function" && !window.rbxRenderBagianBawah._wheelRoleHooked) {
+    const _asliBagianBawah = window.rbxRenderBagianBawah;
+    window.rbxRenderBagianBawah = function (m, p, j) {
+      let html = _asliBagianBawah(m, p, j);
+      if (j === "wheel_std" || j === "wheel_monster") {
+        const curRole = (p.special && p.special.wheelRole) || "auto";
+        const opsi = Array.of(
+          Array.of("auto", "Auto (Otomatis)"),
+          Array.of("front", "Front (Depan - Belok)"),
+          Array.of("rear", "Rear (Belakang - Jalan)"),
+          Array.of("both", "All-Wheel (Belok + Jalan)")
+        );
+        const selectHtml =
+          "<select onchange='rbxSetSpecialText(\"wheelRole\",this.value)' style='margin:0;padding:2px;font-weight:bold;color:#38bdf8;'>" +
+          opsi.map(pair =>
+            "<option value='" + pair.at(0) + "' " + (curRole === pair.at(0) ? "selected" : "") + ">" + pair.at(1) + "</option>"
+          ).join("") + "</select>";
+
+        const rowRole =
+          "<div style='display:grid;grid-template-columns:108px 1fr;gap:4px;align-items:center;" +
+          "padding:3px 6px;border-bottom:1px solid rgba(51,65,85,0.45);background:rgba(2,132,199,0.16);'>" +
+          "<span style='color:#7dd3fc;font-weight:700;'>WheelRole</span>" +
+          "<div>" + selectHtml + "</div></div>";
+
+        const marker = "Object Specific (" + p.className + ")</span></summary><div>";
+        if (html.includes(marker)) {
+          html = html.replace(marker, marker + rowRole);
+        }
+      }
+      return html;
+    };
+    window.rbxRenderBagianBawah._wheelRoleHooked = true;
+  }
+
+  // 4. Terapkan pengaturan Front / Rear saat kendaraan di-Launch
+  if (typeof launchRakitan === "function" && !launchRakitan._wheelRoleHooked) {
+    const _asliLaunchRole = launchRakitan;
+    launchRakitan = function () {
+      _asliLaunchRole();
+      if (!daftarRakitan || daftarRakitan.length === 0) return;
+
+      daftarRakitan.forEach(r => {
+        if (!r.daftarRoda || r.daftarRoda.length === 0) return;
+
+        // Cek apakah user menyetel WheelRole secara manual pada ban-ban kendaraan ini
+        const adaSettingManual = r.daftarRoda.some(roda => {
+          const role = roda.userData.rbx && roda.userData.rbx.special && roda.userData.rbx.special.wheelRole;
+          return role && role !== "auto";
+        });
+
+        if (adaSettingManual) {
+          r.rodaDepan = Array.of();
+          r.rodaBelakang = Array.of();
+
+          r.daftarRoda.forEach(roda => {
+            const role = (roda.userData.rbx && roda.userData.rbx.special && roda.userData.rbx.special.wheelRole) || "auto";
+            if (role === "front" || role === "both") {
+              r.rodaDepan.push(roda);
+            }
+            if (role === "rear" || role === "both" || role === "auto") {
+              r.rodaBelakang.push(roda);
+            }
+          });
+        }
+      });
+    };
+    launchRakitan._wheelRoleHooked = true;
+  }
+
+  // 5. Pastikan hanya ban penggerak (Rear / Both) yang berputar memberi dorongan, ban Front fokus belok & menggelinding
+  if (typeof updateFisikaKendaraanSmooth === "function" && !updateFisikaKendaraanSmooth._wheelRoleDriveHooked) {
+    const _asliFisikaRole = updateFisikaKendaraanSmooth;
+    updateFisikaKendaraanSmooth = function (r, kontrol, dt) {
+      // Hitung rasio traksi berdasarkan jumlah ban penggerak (Rear)
+      const jmlPenggerak = (r.rodaBelakang && r.rodaBelakang.length) || 0;
+      const tanpaPenggerak = r.daftarRoda && r.daftarRoda.length > 0 && jmlPenggerak === 0;
+
+      // Jika semua ban disetel Front tanpa ada ban Rear sama sekali, kurangi daya dorong
+      const topAsli = r.topSpeed;
+      if (tanpaPenggerak) r.topSpeed = topAsli * 0.35;
+      _asliFisikaRole(r, kontrol, dt);
+      r.topSpeed = topAsli;
+    };
+    updateFisikaKendaraanSmooth._wheelRoleDriveHooked = true;
+  }
+})();
+// =========================================================
+// PATCH: PLAYER-TO-VEHICLE SOLID COLLISION (ANTI-NEMBUS & BISA NAIK BAK/ATAP)
+// =========================================================
+(function initPlayerToVehicleCollision() {
+  const _vehBox = new THREE.Box3();
+  const _partBox = new THREE.Box3();
+
+  (function loopTabrakanPemainKeKendaraan() {
+    requestAnimationFrame(loopTabrakanPemainKeKendaraan);
+
+    if (typeof player === "undefined" || !player) return;
+    if (typeof modeDev !== "undefined" && modeDev) return;
+    if (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan) return;
+    if (typeof daftarRakitan === "undefined" || daftarRakitan.length === 0) return;
+
+    const pRadius = 0.55;
+    const pHeight = 2.4;
+
+    daftarRakitan.forEach(r => {
+      if (!r || !r.grup || !Array.isArray(r.blok)) return;
+      r.grup.updateMatrixWorld(true);
+
+      // Hitung bounding box gabungan seluruh blok solid kendaraan (kecuali ban/kursi kecil)
+      _vehBox.makeEmpty();
+      let adaBlokSolid = false;
+
+      r.blok.forEach(b => {
+        if (!b.visible) return;
+        const j = b.userData.jenis || "";
+        // Abaikan kursi agar pemain tetap mudah mendekat & klik kursi untuk duduk
+        if (j === "car_seat" || j === "pilot_seat") return;
+        if (b.userData.collision === false) return;
+
+        _partBox.setFromObject(b);
+        _vehBox.union(_partBox);
+        adaBlokSolid = true;
+      });
+
+      if (!adaBlokSolid || _vehBox.isEmpty()) return;
+
+      const px = player.position.x;
+      const py = player.position.y;
+      const pz = player.position.z;
+
+      // Cek apakah pemain berada dalam rentang X dan Z kendaraan
+      const inX = px + pRadius > _vehBox.min.x && px - pRadius < _vehBox.max.x;
+      const inZ = pz + pRadius > _vehBox.min.z && pz - pRadius < _vehBox.max.z;
+
+      if (!inX || !inZ) return;
+
+      // 1. Jika pemain melompat di atas atap / bak mobil -> berdiri di atasnya & ikut bergerak!
+      if (py >= _vehBox.max.y - 0.55 && py <= _vehBox.max.y + 0.35 && (typeof velY === "undefined" || velY <= 0)) {
+        player.position.y = _vehBox.max.y;
+        if (typeof velY !== "undefined") velY = 0;
+        if (typeof diTanah !== "undefined") diTanah = true;
+        // Ikut terbawa laju kendaraan jika berdiri di atas bak mobil
+        if (r.vel) {
+          player.position.x += r.vel.x * 0.016;
+          player.position.z += r.vel.z * 0.016;
+        }
+        return;
+      }
+
+      // 2. Jika pemain menabrak dari samping / depan / belakang -> tolak keluar (anti-nembus)
+      if (py < _vehBox.max.y - 0.45 && py + pHeight > _vehBox.min.y + 0.1) {
+        const penLeft = (px + pRadius) - _vehBox.min.x;
+        const penRight = _vehBox.max.x - (px - pRadius);
+        const penFront = (pz + pRadius) - _vehBox.min.z;
+        const penBack = _vehBox.max.z - (pz - pRadius);
+
+        const minPen = Math.min(penLeft, penRight, penFront, penBack);
+        if (minPen === penLeft) player.position.x = _vehBox.min.x - pRadius;
+        else if (minPen === penRight) player.position.x = _vehBox.max.x + pRadius;
+        else if (minPen === penFront) player.position.z = _vehBox.min.z - pRadius;
+        else if (minPen === penBack) player.position.z = _vehBox.max.z + pRadius;
+      }
+    });
+  })();
+})();
+// =========================================================
+// PATCH: PAKSA REFRESH DROPDOWN BLOK DASAR (CYLINDER, SPHERE, WEDGE)
+// =========================================================
+(function refreshDropdownBlokDasar() {
+  const cobaRefresh = () => {
+    if (typeof sinkronDropdownBuild === "function") {
+      sinkronDropdownBuild();
+    }
+  };
+  cobaRefresh();
+  setTimeout(cobaRefresh, 300);
+})();

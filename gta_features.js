@@ -1679,3 +1679,583 @@ function loopGtaFeatures() {
   gambarMinimap();
 }
 loopGtaFeatures();
+// =========================================================
+// VEHICLE PHYSICS, SUSPENSION, COLLISION & DAMAGE PRO (1/4)
+// =========================================================
+(function initVehiclePhysicsProSuite() {
+  const rayRoda = new THREE.Raycaster();
+  const rayDindingVeh = new THREE.Raycaster();
+  const _downVec = new THREE.Vector3(0, -1, 0);
+  const _tmpWPos = new THREE.Vector3();
+
+  const _asliLaunch = launchRakitan;
+  launchRakitan = function () {
+    _asliLaunch();
+    if (!daftarRakitan || daftarRakitan.length === 0) return;
+
+    daftarRakitan.forEach(r => {
+      r.maxHp = Math.max(100, r.blok.length * 25);
+      r.hp = r.maxHp;
+      r.rusak = false;
+      r.timerRepair = 0;
+      r.terrainPitch = 0;
+      r.terrainRoll = 0;
+      r.punyaBoatMotor = r.blok.some(b => b.userData.jenis === "boat_motor");
+      r.punyaSayap = r.blok.some(
+        b => b.userData.jenis === "jet_turbine" || b.userData.jenis === "pilot_seat"
+      );
+
+      r.rodaDepan = Array.of();
+      r.rodaBelakang = Array.of();
+      const posKursi = r.kursiSopir ? r.kursiSopir.position : new THREE.Vector3();
+
+      r.daftarRoda.forEach(roda => {
+        const radius = roda.userData.jenis === "wheel_monster" ? 1.4 : 0.8;
+        roda.userData._wheelRadius = radius;
+        roda.userData._baseLocalY = roda.position.y;
+
+        const steerPivot = new THREE.Group();
+        steerPivot.position.copy(roda.position);
+        r.bodyPivot.add(steerPivot);
+        steerPivot.attach(roda);
+        roda.position.set(0, 0, 0);
+        roda.userData._steerPivot = steerPivot;
+
+        if (steerPivot.position.z < posKursi.z - 0.1) {
+          r.rodaDepan.push(roda);
+        } else {
+          r.rodaBelakang.push(roda);
+        }
+      });
+
+      let minWheelBottom = 0;
+      if (r.daftarRoda.length > 0) {
+        minWheelBottom = Infinity;
+        r.daftarRoda.forEach(roda => {
+          const pv = roda.userData._steerPivot || roda;
+          const bottomY = pv.position.y - (roda.userData._wheelRadius || 0.8);
+          if (bottomY < minWheelBottom) minWheelBottom = bottomY;
+        });
+      } else {
+        const box = new THREE.Box3().setFromObject(r.bodyPivot);
+        minWheelBottom = box.min.y - r.grup.position.y;
+      }
+      r.groundClearance = Math.max(0.2, -minWheelBottom);
+    });
+  };
+
+  window.perbaikiKendaraanAktif = function () {
+    if (!rakitanAktif) return;
+    rakitanAktif.hp = rakitanAktif.maxHp;
+    rakitanAktif.rusak = false;
+    rakitanAktif.timerRepair = 0;
+    rakitanAktif.blok.forEach(b => {
+      b.visible = true;
+    });
+    if (typeof bunyiSynth === "function") bunyiSynth(620, 0.2, "sine", 0.08);
+    const st = document.getElementById("status");
+    if (st) st.innerText = "Kendaraan Diperbaiki! (HP 100%)";
+  };
+
+  window.addEventListener("keydown", e => {
+    if (e.code === "KeyE") {
+      if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) {
+        if (typeof kembalikanRakitanKePlot === "function") {
+          kembalikanRakitanKePlot();
+        }
+      }
+    } else if (e.code === "KeyR" && mengemudiRakitan && rakitanAktif) {
+      window.perbaikiKendaraanAktif();
+    }
+  }, true);
+
+  function ukurTinggiMedan(wx, wy, wz, blokKendaraan) {
+    const solid = semuaObjekKota.filter(
+      o => o.userData.collision && o.visible && !blokKendaraan.includes(o)
+    );
+    const pijakan = typeof grupVisualPlot !== "undefined" ? grupVisualPlot.children : Array.of();
+    rayRoda.set(new THREE.Vector3(wx, wy + 3.5, wz), _downVec);
+    const kena = rayRoda.intersectObjects(Array.of(ground).concat(pijakan, solid), false);
+    return kena.length > 0 ? kena.at(0).point.y : 0;
+  }
+// =========================================================
+// VEHICLE PHYSICS, SUSPENSION, COLLISION & DAMAGE PRO (2/4)
+// =========================================================
+  updateFisikaKendaraanSmooth = function (r, kontrol, dt) {
+    if (r.rusak) {
+      r.vel.multiplyScalar(0.9);
+      r.speedSigned = 0;
+      r.timerRepair -= dt;
+      if (r.timerRepair <= 0) {
+        r.hp = r.maxHp;
+        r.rusak = false;
+        r.blok.forEach(b => { b.visible = true; });
+      }
+      return;
+    }
+
+    const gas = kontrol ? ((keys["KeyW"] ? 1 : 0) - (keys["KeyS"] ? 1 : 0)) : 0;
+    const setir = kontrol ? ((keys["KeyA"] ? 1 : 0) - (keys["KeyD"] ? 1 : 0)) : 0;
+    const drift = kontrol && !r.bisaTerbang && !!keys["Space"];
+    const pakaiNitro = kontrol && !r.bisaTerbang && gas > 0 && !!keys["ShiftLeft"] && nitroEnergi > 2;
+
+    if (pakaiNitro) nitroEnergi = Math.max(0, nitroEnergi - 28 * dt);
+    else nitroEnergi = Math.min(100, nitroEnergi + 14 * dt);
+
+    r.steerAngle = damp(r.steerAngle, setir, drift ? 8 : 6, dt);
+
+    if (r.rodaDepan) {
+      r.rodaDepan.forEach(roda => {
+        if (roda.userData._steerPivot) {
+          roda.userData._steerPivot.rotation.y = r.steerAngle * 0.48;
+        }
+      });
+    }
+
+    const fwd = _vTmpB.set(-Math.sin(r.yaw), 0, -Math.cos(r.yaw));
+    const rgt = _vTmpC.set(Math.cos(r.yaw), 0, -Math.sin(r.yaw));
+    let fwdSpd = r.vel.dot(fwd);
+    let latSpd = r.vel.dot(rgt);
+
+    if (gas !== 0) {
+      const baseAcc = gas > 0 ? 19 : 15;
+      const accel = baseAcc * (pakaiNitro ? 1.65 : 1);
+      const maxAtas = r.topSpeed * (pakaiNitro ? 1.32 : 1);
+      fwdSpd += gas * accel * dt;
+      fwdSpd = Math.max(-r.topSpeed * 0.45, Math.min(maxAtas, fwdSpd));
+    } else {
+      fwdSpd = damp(fwdSpd, 0, r.punyaBoatMotor ? 1.2 : 2.3, dt);
+    }
+
+    latSpd = damp(latSpd, 0, drift ? 1.7 : (r.punyaBoatMotor ? 3.5 : 9.5), dt);
+
+    const faktor = r.bisaTerbang ? 1 : Math.min(1, Math.abs(fwdSpd) / 4.2);
+    const mundur = fwdSpd < -0.5 ? -1 : 1;
+    const belok = (drift ? 2.85 : 2.15) * faktor * mundur;
+    r.yaw += r.steerAngle * belok * dt;
+
+    const fx = -Math.sin(r.yaw);
+    const fz = -Math.cos(r.yaw);
+    const rx = Math.cos(r.yaw);
+    const rz = -Math.sin(r.yaw);
+    r.vel.x = fx * fwdSpd + rx * latSpd;
+    r.vel.z = fz * fwdSpd + rz * latSpd;
+
+    const speedMag = Math.hypot(r.vel.x, r.vel.z);
+    if (!r.bisaTerbang && speedMag > 0.2) {
+      const arahGerak = new THREE.Vector3(r.vel.x, 0, r.vel.z).normalize();
+      const solid = semuaObjekKota.filter(
+        o => o.userData.collision && o.visible && !r.blok.includes(o)
+      );
+      rayDindingVeh.set(
+        new THREE.Vector3(r.grup.position.x, r.grup.position.y + 0.6, r.grup.position.z),
+        arahGerak
+      );
+      rayDindingVeh.far = 2.6 + speedMag * dt;
+      const kenaDinding = rayDindingVeh.intersectObjects(solid, false);
+      if (kenaDinding.length > 0) {
+        r.vel.multiplyScalar(-0.35);
+        fwdSpd *= -0.35;
+        if (speedMag > 14) {
+          terapkanDamageKendaraan(r, Math.round((speedMag - 12) * 3));
+        }
+      }
+    }
+
+    r.grup.position.x += r.vel.x * dt;
+    r.grup.position.z += r.vel.z * dt;
+    r.grup.rotation.y = r.yaw;
+    r.grup.updateMatrixWorld(true);
+// =========================================================
+// VEHICLE PHYSICS, SUSPENSION, COLLISION & DAMAGE PRO (3/4)
+// =========================================================
+    if (r.bisaTerbang) {
+      if (kontrol) {
+        if (keys["Space"] || keys["KeyQ"]) r.targetY += 16 * dt;
+        if (keys["KeyZ"] || keys["ShiftLeft"]) {
+          r.targetY = Math.max(1.2, r.targetY - 16 * dt);
+        }
+      }
+      if (r.jumlahJet > 0 && fwdSpd > 14) {
+        r.targetY += (fwdSpd - 14) * 0.28 * dt;
+      } else if (
+        r.grup.position.y > 2.5 &&
+        fwdSpd < 8 &&
+        !(kontrol && (keys["Space"] || keys["KeyQ"]))
+      ) {
+        r.targetY = Math.max(1.2, r.targetY - 4.5 * dt);
+      }
+      r.grup.position.y = damp(r.grup.position.y, r.targetY, 7, dt);
+      r.terrainPitch = damp(r.terrainPitch, 0, 5, dt);
+      r.terrainRoll = damp(r.terrainRoll, 0, 5, dt);
+    } else if (r.daftarRoda.length >= 2) {
+      let sumGroundY = 0;
+      let frontY = 0, frontCnt = 0;
+      let backY = 0, backCnt = 0;
+      let leftY = 0, leftCnt = 0;
+      let rightY = 0, rightCnt = 0;
+
+      r.daftarRoda.forEach(roda => {
+        const pv = roda.userData._steerPivot || roda;
+        pv.getWorldPosition(_tmpWPos);
+        const gY = ukurTinggiMedan(_tmpWPos.x, r.grup.position.y, _tmpWPos.z, r.blok);
+        sumGroundY += gY;
+
+        const targetLocalY = (gY - r.grup.position.y) + (roda.userData._wheelRadius || 0.8);
+        const minY = roda.userData._baseLocalY - 0.45;
+        const maxY = roda.userData._baseLocalY + 0.55;
+        pv.position.y = damp(pv.position.y, Math.max(minY, Math.min(maxY, targetLocalY)), 18, dt);
+
+        if (pv.position.z < 0) { frontY += gY; frontCnt++; }
+        else { backY += gY; backCnt++; }
+
+        if (pv.position.x < 0) { leftY += gY; leftCnt++; }
+        else { rightY += gY; rightCnt++; }
+      });
+
+      const avgGroundY = sumGroundY / r.daftarRoda.length;
+      const targetBodyY = avgGroundY + (r.groundClearance || 0.8);
+      r.grup.position.y = damp(r.grup.position.y, targetBodyY, 15, dt);
+
+      const avgFront = frontCnt > 0 ? frontY / frontCnt : avgGroundY;
+      const avgBack = backCnt > 0 ? backY / backCnt : avgGroundY;
+      const avgLeft = leftCnt > 0 ? leftY / leftCnt : avgGroundY;
+      const avgRight = rightCnt > 0 ? rightY / rightCnt : avgGroundY;
+
+      const targetTerrainPitch = Math.max(-0.55, Math.min(0.55, Math.atan2(avgFront - avgBack, 3.2)));
+      const targetTerrainRoll = Math.max(-0.45, Math.min(0.45, Math.atan2(avgRight - avgLeft, 2.4)));
+
+      r.terrainPitch = damp(r.terrainPitch, targetTerrainPitch, 10, dt);
+      r.terrainRoll = damp(r.terrainRoll, targetTerrainRoll, 10, dt);
+    } else {
+      const yTanah = ukurTinggiMedan(r.grup.position.x, r.grup.position.y, r.grup.position.z, r.blok);
+      const gelombangAir = r.punyaBoatMotor ? Math.sin(performance.now() * 0.004) * 0.12 : 0;
+      r.grup.position.y = damp(r.grup.position.y, yTanah + (r.groundClearance || 0.8) + gelombangAir, 14, dt);
+      r.terrainPitch = damp(r.terrainPitch, r.punyaBoatMotor ? Math.cos(performance.now() * 0.003) * 0.04 : 0, 8, dt);
+      r.terrainRoll = damp(r.terrainRoll, 0, 8, dt);
+    }
+
+    const rasio = Math.min(1, Math.abs(fwdSpd) / 14);
+    const dynRoll = -r.steerAngle * rasio * (drift ? 0.15 : 0.08);
+    const dynPitch = gas * (pakaiNitro ? 0.075 : 0.045);
+    r.roll = damp(r.roll, r.terrainRoll + dynRoll, 10, dt);
+    r.pitch = damp(r.pitch, r.terrainPitch + dynPitch, 10, dt);
+
+    r.bodyPivot.rotation.z = r.roll;
+    r.bodyPivot.rotation.x = r.pitch;
+    r.speedSigned = fwdSpd;
+
+    r.daftarRoda.forEach(roda => {
+      roda.rotation.x -= fwdSpd * dt * 1.45;
+    });
+
+    const peluang = pakaiNitro || drift ? 0.9 : 0.55;
+    if (kontrol && (gas > 0 || drift) && Math.random() < peluang) {
+      r.daftarMesinApi.forEach(mesin => {
+        mesin.getWorldPosition(_vTmpA);
+        const isJet = mesin.userData.jenis === "jet_turbine";
+        const warna = pakaiNitro || isJet ? 0x00ffff : 0xff6600;
+        const api = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.42, 0.42),
+          new THREE.MeshBasicMaterial({ color: warna })
+        );
+        api.position.set(_vTmpA.x - fx * 1.5, _vTmpA.y, _vTmpA.z - fz * 1.5);
+        scene.add(api);
+        daftarApiJet.push({ mesh: api, life: 10 });
+      });
+    }
+  };
+// =========================================================
+// VEHICLE PHYSICS, SUSPENSION, COLLISION & DAMAGE PRO (4/4)
+// =========================================================
+  function terapkanDamageKendaraan(r, dmg) {
+    if (!r || r.rusak || dmg <= 0) return;
+    r.hp = Math.max(0, r.hp - dmg);
+    if (typeof bunyiSynth === "function") bunyiSynth(110, 0.14, "sawtooth", 0.07);
+
+    if (r.hp <= 0) {
+      r.rusak = true;
+      r.timerRepair = 6.0;
+      if (typeof buatLedakan === "function") buatLedakan(r.grup.position, 9);
+      const st = document.getElementById("status");
+      if (st) st.innerText = "KENDARAAN RUSAK! Tekan R / Repair atau E untuk kembali";
+    }
+  }
+
+  let _lastVehProMs = performance.now();
+  let _engineSoundTimer = 0;
+
+  (function loopVehicleProExtras() {
+    requestAnimationFrame(loopVehicleProExtras);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - _lastVehProMs) / 1000);
+    _lastVehProMs = now;
+
+    for (let i = 0; i < daftarRakitan.length; i++) {
+      const a = daftarRakitan.at(i);
+      if (a.hp < a.maxHp * 0.35 && Math.random() < 0.25) {
+        const asap = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.55, 0.55),
+          new THREE.MeshBasicMaterial({
+            color: a.rusak ? 0x18181b : 0x64748b,
+            transparent: true,
+            opacity: 0.7
+          })
+        );
+        asap.position.set(
+          a.grup.position.x + (Math.random() - 0.5),
+          a.grup.position.y + 1.2,
+          a.grup.position.z + (Math.random() - 0.5)
+        );
+        scene.add(asap);
+        daftarApiJet.push({ mesh: asap, life: 16 });
+      }
+
+      for (let j = i + 1; j < daftarRakitan.length; j++) {
+        const b = daftarRakitan.at(j);
+        const selisih = a.grup.position.clone().sub(b.grup.position);
+        const dist = selisih.length();
+        if (dist > 0.01 && dist < 3.6) {
+          const normal = selisih.divideScalar(dist);
+          const overlap = 3.6 - dist;
+          a.grup.position.addScaledVector(normal, overlap * 0.5);
+          b.grup.position.addScaledVector(normal, -overlap * 0.5);
+
+          const relSpeed = a.vel.distanceTo(b.vel);
+          a.vel.addScaledVector(normal, Math.max(4, relSpeed * 0.5));
+          b.vel.addScaledVector(normal, -Math.max(4, relSpeed * 0.5));
+
+          if (relSpeed > 12) {
+            const dmg = Math.round((relSpeed - 10) * 2.5);
+            terapkanDamageKendaraan(a, dmg);
+            terapkanDamageKendaraan(b, dmg);
+          }
+        }
+      }
+    }
+
+    if (mengemudiRakitan && rakitanAktif) {
+      const spEl = document.getElementById("speedo");
+      if (spEl) {
+        const kmh = Math.round(Math.abs(rakitanAktif.speedSigned) * 3.6);
+        const nit = Math.round(nitroEnergi);
+        const hpPct = Math.round((rakitanAktif.hp / Math.max(1, rakitanAktif.maxHp)) * 100);
+        spEl.innerText = kmh + " KM/H | N:" + nit + "% | HP:" + hpPct + "%";
+      }
+
+      _engineSoundTimer -= dt;
+      const spd = Math.abs(rakitanAktif.speedSigned);
+      if (spd > 1.5 && _engineSoundTimer <= 0 && typeof bunyiSynth === "function") {
+        _engineSoundTimer = Math.max(0.08, 0.22 - spd * 0.004);
+        const freq = 65 + Math.min(180, spd * 4.5);
+        bunyiSynth(freq, 0.09, "sawtooth", 0.025);
+      }
+    }
+
+    const actBox = document.getElementById("mob-actions");
+    if (actBox) {
+      let vehBar = document.getElementById("mob-veh-controls");
+      if (!vehBar) {
+        vehBar = document.createElement("div");
+        vehBar.id = "mob-veh-controls";
+        vehBar.style.cssText =
+          "grid-column:1/-1;display:none;grid-template-columns:repeat(4,auto);gap:4px;margin-bottom:4px;";
+
+        const buatBtnVeh = (lbl, bg, onDown, onUp) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "mob-btn";
+          b.textContent = lbl;
+          b.style.cssText =
+            "background:" + bg + " !important;color:#fff !important;padding:6px 8px !important;font-size:0.74em !important;";
+          b.addEventListener("touchstart", e => { e.preventDefault(); e.stopPropagation(); onDown(); }, { passive: false });
+          b.addEventListener("mousedown", e => { e.stopPropagation(); onDown(); });
+          if (onUp) {
+            b.addEventListener("touchend", e => { e.preventDefault(); onUp(); }, { passive: false });
+            b.addEventListener("mouseup", onUp);
+          }
+          return b;
+        };
+
+        const bNitro = buatBtnVeh("Nitro", "#0284c7", () => { keys["ShiftLeft"] = true; }, () => { keys["ShiftLeft"] = false; });
+        const bShoot = buatBtnVeh("Tembak", "#dc2626", () => { if (typeof tembakMeriamRakitan === "function") tembakMeriamRakitan(); });
+        const bHarp = buatBtnVeh("Harpoon", "#d97706", () => { if (typeof toggleHarpoonRakitan === "function") toggleHarpoonRakitan(); });
+        const bRep = buatBtnVeh("Repair", "#16a34a", () => { window.perbaikiKendaraanAktif(); });
+
+        vehBar.append(bNitro, bShoot, bHarp, bRep);
+        actBox.insertBefore(vehBar, actBox.firstChild);
+      }
+
+      const sedangNaik = (typeof mengemudiRakitan !== "undefined" && mengemudiRakitan) ||
+                         (typeof diDalamMobil !== "undefined" && diDalamMobil);
+      vehBar.style.display = sedangNaik ? "grid" : "none";
+    }
+  })();
+})();
+// =========================================================
+// PATCH FIX: ANTI-JATUH SEBELUM LAUNCH & ARAH PUTARAN RODA
+// =========================================================
+(function fixAntiJatuhDanPutaranRoda() {
+  // 1. Tahan blok kendaraan yang tersambung ke kursi agar tidak jatuh berantakan sebelum di-Launch
+  setInterval(() => {
+    if (typeof modeDev !== "undefined" && modeDev) return;
+    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
+    if (typeof semuaObjekKota === "undefined") return;
+
+    const kandidat = semuaObjekKota.filter(m => !m.userData.anchored);
+    const semuaKursi = kandidat.filter(
+      m => m.userData.jenis === "car_seat" || m.userData.jenis === "pilot_seat"
+    );
+    if (semuaKursi.length === 0) return;
+
+    const blokKendaraanSet = new Set();
+    semuaKursi.forEach(kursi => {
+      if (typeof cariBlokMenyambung === "function") {
+        cariBlokMenyambung(kursi, kandidat).forEach(b => blokKendaraanSet.add(b));
+      }
+    });
+
+    blokKendaraanSet.forEach(b => {
+      if (b.userData._holdY === undefined) b.userData._holdY = b.position.y;
+      b.position.y = b.userData._holdY;
+      b.userData.velY = 0;
+    });
+  }, 16);
+
+  // Bersihkan _holdY saat masuk kembali ke Edit Mode agar posisi baru bisa disimpan
+  window.addEventListener("keydown", e => {
+    if (e.code === "KeyE" && typeof semuaObjekKota !== "undefined") {
+      semuaObjekKota.forEach(m => { delete m.userData._holdY; });
+    }
+  });
+
+  // 2. Balikkan arah putaran roda (+= agar berputar maju sesuai arah jalan)
+  if (typeof updateFisikaKendaraanSmooth === "function" && !updateFisikaKendaraanSmooth._wheelSpinFixed) {
+    const _asliFisika = updateFisikaKendaraanSmooth;
+    updateFisikaKendaraanSmooth = function (r, kontrol, dt) {
+      _asliFisika(r, kontrol, dt);
+      if (r && Array.isArray(r.daftarRoda) && !r.rusak) {
+        r.daftarRoda.forEach(roda => {
+          // Koreksi putaran mundur dari fungsi sebelumnya lalu putar maju yang benar
+          roda.rotation.x += (r.speedSigned || 0) * dt * 2.9;
+        });
+      }
+    };
+    updateFisikaKendaraanSmooth._wheelSpinFixed = true;
+  }
+})();
+// =========================================================
+// PATCH: AUTO-ALIGN ARAH KURSI & STEERING RODA DEPAN
+// =========================================================
+(function fixArahKursiKendaraan() {
+  if (typeof dudukDiKursiRakitan === "function" && !dudukDiKursiRakitan._camAlignHooked) {
+    const _asliDuduk = dudukDiKursiRakitan;
+    dudukDiKursiRakitan = function (kursiMesh) {
+      _asliDuduk(kursiMesh);
+      if (rakitanAktif && typeof camYaw !== "undefined") {
+        // Otomatis arahkan kamera langsung ke belakang punggung sopir sesuai arah hadap kursi
+        camYaw = rakitanAktif.yaw;
+      }
+    };
+    dudukDiKursiRakitan._camAlignHooked = true;
+  }
+})();
+// =========================================================
+// PATCH FINAL: ARAH KURSI AKURAT, ANTI-JATUH & PUTARAN BAN LURUS
+// =========================================================
+(function fixTotalArahDanPutaranRoda() {
+  // 1. Tahan blok kendaraan yang tersambung ke kursi agar tidak jatuh sebelum di-Launch
+  setInterval(() => {
+    if (typeof modeDev !== "undefined" && modeDev) return;
+    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
+    if (typeof semuaObjekKota === "undefined") return;
+
+    const kandidat = semuaObjekKota.filter(m => !m.userData.anchored);
+    const semuaKursi = kandidat.filter(
+      m => m.userData.jenis === "car_seat" || m.userData.jenis === "pilot_seat"
+    );
+    if (semuaKursi.length === 0) return;
+
+    const blokKendaraanSet = new Set();
+    semuaKursi.forEach(kursi => {
+      if (typeof cariBlokMenyambung === "function") {
+        cariBlokMenyambung(kursi, kandidat).forEach(b => blokKendaraanSet.add(b));
+      }
+    });
+
+    blokKendaraanSet.forEach(b => {
+      if (b.userData._holdY === undefined) b.userData._holdY = b.position.y;
+      b.position.y = b.userData._holdY;
+      b.userData.velY = 0;
+    });
+  }, 16);
+
+  window.addEventListener("keydown", e => {
+    if (e.code === "KeyE" && typeof semuaObjekKota !== "undefined") {
+      semuaObjekKota.forEach(m => { delete m.userData._holdY; });
+    }
+  });
+
+  // 2. Selaraskan arah maju kendaraan (yaw) dengan arah hadap kursi sopir!
+  const _asliLaunchFix = launchRakitan;
+  launchRakitan = function () {
+    _asliLaunchFix();
+    if (!daftarRakitan || daftarRakitan.length === 0) return;
+
+    daftarRakitan.forEach(r => {
+      if (!r.kursiSopir) return;
+      // Ambil arah hadap kursi sopir di dunia sebelum di-attach
+      const yawKursi = r.kursiSopir.rotation.y;
+      if (Math.abs(yawKursi) > 0.001) {
+        // Putar grup utama ke arah kursi, dan putar balik bodyPivot agar posisi visual blok tetap di tempatnya
+        r.yaw = yawKursi;
+        r.grup.rotation.y = yawKursi;
+        r.bodyPivot.rotation.y = -yawKursi;
+        r.grup.updateMatrixWorld(true);
+
+        // Hitung ulang mana roda depan dan roda belakang berdasarkan arah hadap kursi yang baru
+        r.rodaDepan = Array.of();
+        r.rodaBelakang = Array.of();
+        const invGrup = r.grup.matrixWorld.clone().invert();
+        const posKursiLokal = r.kursiSopir.getWorldPosition(new THREE.Vector3()).applyMatrix4(invGrup);
+
+        r.daftarRoda.forEach(roda => {
+          const pv = roda.userData._steerPivot || roda;
+          const posRodaLokal = pv.getWorldPosition(new THREE.Vector3()).applyMatrix4(invGrup);
+          // Di koordinat grup kendaraan, arah depan adalah -Z
+          if (posRodaLokal.z < posKursiLokal.z - 0.1) {
+            r.rodaDepan.push(roda);
+          } else {
+            r.rodaBelakang.push(roda);
+          }
+        });
+      }
+    });
+  };
+
+  // 3. Putar roda tepat pada poros as-nya (rotateX lokal) bukan miring ke samping
+  const _asliFisikaFix = updateFisikaKendaraanSmooth;
+  updateFisikaKendaraanSmooth = function (r, kontrol, dt) {
+    // Simpan rotasi roda sebelum fungsi lama mengubahnya
+    const rotSebelum = r.daftarRoda.map(roda => roda.rotation.clone());
+    _asliFisikaFix(r, kontrol, dt);
+
+    if (r && Array.isArray(r.daftarRoda) && !r.rusak) {
+      const spd = r.speedSigned || 0;
+      r.daftarRoda.forEach((roda, idx) => {
+        // Kembalikan rotasi acak dari fungsi lama, lalu putar murni pada poros as roda (-X adalah maju)
+        roda.rotation.copy(rotSebelum[idx]);
+        roda.rotateX(-spd * dt * 1.6);
+      });
+    }
+  };
+
+  // 4. Arahkan kamera otomatis ke belakang kursi sopir saat duduk
+  const _asliDudukFix = dudukDiKursiRakitan;
+  dudukDiKursiRakitan = function (kursiMesh) {
+    _asliDudukFix(kursiMesh);
+    if (rakitanAktif && typeof camYaw !== "undefined") {
+      camYaw = rakitanAktif.yaw;
+    }
+  };
+})();

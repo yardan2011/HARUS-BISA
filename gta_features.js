@@ -2259,3 +2259,60 @@ loopGtaFeatures();
     }
   };
 })();
+// =========================================================
+// PATCH: TAHAN SEMUA BLOK KENDARAAN UN-ANCHORED SEBELUM LAUNCH
+// =========================================================
+(function fixBlokJatuhSebelumLaunch() {
+  // 1. Kunci posisi semua blok Un-Anchored agar tidak jatuh sebelum tombol Launch ditekan
+  setInterval(() => {
+    if (typeof modeDev !== "undefined" && modeDev) return;
+    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) return;
+    if (typeof semuaObjekKota === "undefined") return;
+
+    semuaObjekKota.forEach(m => {
+      if (!m.userData.anchored) {
+        if (m.userData._preLaunchPos === undefined) {
+          m.userData._preLaunchPos = m.position.clone();
+        }
+        m.position.copy(m.userData._preLaunchPos);
+        m.userData.velX = 0;
+        m.userData.velY = 0;
+        m.userData.velZ = 0;
+      }
+    });
+  }, 10);
+
+  // 2. Perbarui posisi simpanan setiap kali masuk Edit Mode (E) agar perubahan posisi tersimpan
+  window.addEventListener("keydown", e => {
+    if (e.code === "KeyE" && typeof semuaObjekKota !== "undefined") {
+      semuaObjekKota.forEach(m => {
+        delete m.userData._preLaunchPos;
+      });
+    }
+  });
+
+  // 3. Perbesar toleransi sambungan blok motor (dari 0.85 menjadi 1.35) agar roda & seat menyatu
+  if (typeof cariBlokMenyambung === "function" && !cariBlokMenyambung._motorTolHooked) {
+    const _asliCari = cariBlokMenyambung;
+    cariBlokMenyambung = function (kursiAwal, kandidatBlok) {
+      const terhubung = [kursiAwal];
+      const antrean = [kursiAwal];
+      const toleransi = 1.35;
+      while (antrean.length > 0) {
+        const aktif = antrean.shift();
+        const boxA = new THREE.Box3().setFromObject(aktif).expandByScalar(toleransi);
+        kandidatBlok.forEach(calon => {
+          if (!terhubung.includes(calon)) {
+            const boxB = new THREE.Box3().setFromObject(calon);
+            if (boxA.intersectsBox(boxB)) {
+              terhubung.push(calon);
+              antrean.push(calon);
+            }
+          }
+        });
+      }
+      return terhubung;
+    };
+    cariBlokMenyambung._motorTolHooked = true;
+  }
+})();

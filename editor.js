@@ -2681,3 +2681,140 @@ function pilihToolMesh(kode) {
   cobaRefresh();
   setTimeout(cobaRefresh, 300);
 })();
+// =========================================================
+// AUTO-RESTORE SCENE SAAT KEMBALI KE EDIT MODE (TEKAN E)
+// Mengembalikan posisi, rotasi, ukuran, warna, saklar & objek
+// persis seperti sebelum Play Mode dimulai
+// =========================================================
+(function initAutoRestoreOnEditMode() {
+  let _backupPlayState = null;
+
+  function rekamKeadaanSebelumPlay() {
+    if (typeof semuaObjekKota === "undefined") return;
+    _backupPlayState = {
+      sceneVars: typeof sceneVars !== "undefined" ? JSON.parse(JSON.stringify(sceneVars)) : {},
+      objek: semuaObjekKota.map(m => ({
+        mesh: m,
+        jenis: m.userData.jenis,
+        pos: m.position.clone(),
+        rot: m.rotation.clone(),
+        scale: m.scale.clone(),
+        visible: m.visible,
+        warna: m.material ? m.material.color.getHex() : 0xffffff,
+        opacity: m.material ? m.material.opacity : 1,
+        transparent: m.material ? !!m.material.transparent : false,
+        materialType: m.userData.materialType || "plastic",
+        anchored: !!m.userData.anchored,
+        collision: m.userData.collision !== false,
+        shadow: m.userData.shadow !== false,
+        namaCustom: m.userData.namaCustom || "",
+        folder: m.userData.folder || "Folder Utama",
+        triggerBy: m.userData.triggerBy || "",
+        customScript: m.userData.customScript || "",
+        objVars: JSON.parse(JSON.stringify(m.userData.objVars || {}))
+      }))
+    };
+  }
+
+  function pulihkanKeadaanSebelumPlay() {
+    if (!_backupPlayState) return;
+
+    // 1. Jika ada kendaraan yang sedang di-Launch, kembalikan dulu ke plot
+    if (typeof daftarRakitan !== "undefined" && daftarRakitan.length > 0) {
+      if (typeof kembalikanRakitanKePlot === "function") {
+        kembalikanRakitanKePlot();
+      }
+    }
+
+    // 2. Hapus objek baru yang sempat di-spawn saat Play Mode (misal dari Node/Script)
+    const meshAsliSet = new Set(_backupPlayState.objek.map(item => item.mesh));
+    for (let i = semuaObjekKota.length - 1; i >= 0; i--) {
+      const m = semuaObjekKota[i];
+      if (!meshAsliSet.has(m)) {
+        if (typeof scene !== "undefined") scene.remove(m);
+        semuaObjekKota.splice(i, 1);
+      }
+    }
+
+    // 3. Kembalikan seluruh objek asli (termasuk yang sempat terhapus/meledak/bergeser)
+    _backupPlayState.objek.forEach(item => {
+      const m = item.mesh;
+      if (!m) return;
+
+      if (typeof scene !== "undefined" && !m.parent) scene.add(m);
+      if (!semuaObjekKota.includes(m)) semuaObjekKota.push(m);
+
+      m.position.copy(item.pos);
+      m.rotation.copy(item.rot);
+      m.scale.copy(item.scale);
+      m.visible = item.visible;
+
+      if (m.material) {
+        m.material.color.setHex(item.warna);
+        m.material.opacity = item.opacity;
+        m.material.transparent = item.transparent;
+        if (typeof terapkanTipeMaterial === "function") {
+          terapkanTipeMaterial(m, item.materialType);
+        }
+        m.material.needsUpdate = true;
+      }
+
+      m.userData.anchored = item.anchored;
+      m.userData.collision = item.collision;
+      m.userData.shadow = item.shadow;
+      m.userData.namaCustom = item.namaCustom;
+      m.userData.folder = item.folder;
+      m.userData.triggerBy = item.triggerBy;
+      m.userData.customScript = item.customScript;
+      m.userData.objVars = JSON.parse(JSON.stringify(item.objVars));
+
+      // Reset status fisika & mekanik sementara
+      m.userData.velX = 0;
+      m.userData.velY = 0;
+      m.userData.velZ = 0;
+      m.userData.leverOn = false;
+      m.userData.sudahMeledak = false;
+      m.userData.asalY = item.pos.y;
+      delete m.userData._lockSpawn;
+      delete m.userData._weldPos;
+      delete m.userData._holdY;
+    });
+
+    // 4. Reset variabel scene, saklar, dan animasi yang berjalan saat Play
+    if (typeof sceneVars !== "undefined") {
+      sceneVars = JSON.parse(JSON.stringify(_backupPlayState.sceneVars));
+      if (typeof updateLeaderboardUI === "function") updateLeaderboardUI(true);
+    }
+    if (typeof statusTombolNama !== "undefined") statusTombolNama = {};
+    if (typeof statusSaklarNama !== "undefined") statusSaklarNama = {};
+    if (typeof window.stopAnim === "function") window.stopAnim();
+    if (typeof renderOutlinerUI === "function") renderOutlinerUI();
+    if (typeof updatePosisiGagang === "function") updatePosisiGagang();
+  }
+
+  // Rekam posisi awal saat pertama kali plot dimuat
+  if (typeof pilihDanMuatPlot === "function" && !pilihDanMuatPlot._autoRestoreHooked) {
+    const _asliMuat = pilihDanMuatPlot;
+    pilihDanMuatPlot = function (id) {
+      _asliMuat(id);
+      rekamKeadaanSebelumPlay();
+    };
+    pilihDanMuatPlot._autoRestoreHooked = true;
+  }
+
+  // Tangkap tombol E sebelum handler bawaan berjalan
+  window.addEventListener("keydown", e => {
+    if (e.code !== "KeyE") return;
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    const sedangEditSekarang = typeof modeDev !== "undefined" && modeDev;
+    if (sedangEditSekarang) {
+      // User baru selesai mengedit & akan masuk ke Play Mode -> Simpan snapshot terbaru
+      rekamKeadaanSebelumPlay();
+    } else {
+      // User sedang Play Mode & ingin kembali ke Edit Mode -> Kembalikan semua ke posisi awal!
+      pulihkanKeadaanSebelumPlay();
+    }
+  }, true);
+})();

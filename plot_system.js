@@ -259,3 +259,272 @@ window.addEventListener("keydown", (e) => {
 });
 
 initPlotSystem();
+// =========================================================
+// EXPORT GAME STANDALONE PER-PLOT V6 (KOTAK 1/2)
+// =========================================================
+(function initPlotGameExporter() {
+  // 1. Mode Standalone: Jika file ini dibuka sebagai Game Hasil Export
+  if (window.IS_STANDALONE_PLAYER && window.STANDALONE_GAME_DATA) {
+    const gData = window.STANDALONE_GAME_DATA;
+    const pid = gData.plot.id;
+
+    const styleLock = document.createElement("style");
+    styleLock.textContent = [
+      "#soc-auth-gate, #plot-modal, #shop-modal, #hud, .hud-clean-box,",
+      ".dev-box, #dev-ui-container, #box-generator, #box-kamera, #box-outliner,",
+      "#rbx-properties-win, #btn-quick-edit-hud, #btn-standalone-dialogue-editor,",
+      "#btn-avatar-sebelah-profil, #soc-chat-fab, #soc-chat-dock, #leaderboard-panel { display: none !important; }"
+    ].join(" ");
+    document.head.appendChild(styleLock);
+
+    window.addEventListener("keydown", e => {
+      if (["KeyE", "KeyP", "KeyB", "KeyT", "KeyU"].includes(e.code)) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    }, true);
+
+    localStorage.setItem("GTA_SANDBOX_SESSION_UID", "usr_standalone");
+    sessionStorage.setItem("GTA_SANDBOX_TAB_UID", "usr_standalone");
+    localStorage.setItem("GTA_SANDBOX_PLOTS_USER_usr_standalone", JSON.stringify([gData.plot]));
+    localStorage.setItem("GTA_SANDBOX_PLOTS_V1", JSON.stringify([gData.plot]));
+
+    if (gData.anims) localStorage.setItem("GTA_SANDBOX_ANIMS_PLOT_" + pid, gData.anims);
+    if (gData.npcs) localStorage.setItem("GTA_SANDBOX_NPCS_PLOT_" + pid, gData.npcs);
+    if (gData.gui) localStorage.setItem("GTA_SANDBOX_GUI_PLOT_" + pid, gData.gui);
+    if (gData.guiDirs) localStorage.setItem("GTA_SANDBOX_GUI_DIRS_" + pid, gData.guiDirs);
+    if (gData.tools) localStorage.setItem("GTA_SANDBOX_TOOLS_PLOT_" + pid, gData.tools);
+    if (gData.nodes) localStorage.setItem("GTA_SANDBOX_NODES_PLOT_" + pid, gData.nodes);
+    if (gData.plugins) localStorage.setItem("GTA_SANDBOX_PLUGINS_PLOT_" + pid, gData.plugins);
+
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        if (typeof daftarPlot !== "undefined") {
+          daftarPlot.length = 0;
+          daftarPlot.push(JSON.parse(JSON.stringify(gData.plot)));
+        }
+        if (typeof pilihDanMuatPlot === "function") {
+          pilihDanMuatPlot(pid);
+        } else if (typeof buatBaseplatePlot === "function") {
+          buatBaseplatePlot();
+        }
+        if (typeof muatToolsUntukPlot === "function") muatToolsUntukPlot(pid);
+        if (typeof muatDataGuiUntukPlot === "function") muatDataGuiUntukPlot(pid);
+        if (typeof muatDataNpcUntukPlot === "function") muatDataNpcUntukPlot(pid);
+        if (typeof window.muatDialogGraphsPlot === "function") window.muatDialogGraphsPlot(pid);
+
+        const ld = document.getElementById("standalone-loading-screen");
+        if (ld) {
+          ld.style.opacity = "0";
+          setTimeout(() => ld.remove(), 450);
+        }
+      }, 700);
+    });
+    return;
+  }
+
+  let _draftIconDataUrl = "";
+
+  // 2. Buka Jendela Export Game dengan Input Gambar Ikon Aplikasi
+  window.bukaModalExportGame = function () {
+    if (typeof plotAktifId === "undefined" || !plotAktifId) {
+      return alert("Pilih dan masuk ke dalam salah satu Plot terlebih dahulu, lalu tekan P lagi!");
+    }
+    if (typeof savePlotAktif === "function") savePlotAktif();
+
+    const plot = daftarPlot.find(p => p.id === plotAktifId);
+    if (!plot) return;
+
+    let modal = document.getElementById("exp-game-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "exp-game-modal";
+      modal.style.cssText = "position:fixed;inset:0;background:rgba(5,10,20,0.88);backdrop-filter:blur(8px);z-index:999995;display:none;align-items:center;justify-content:center;";
+      document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = Array.of(
+      "<div style='width:390px;max-width:92vw;background:#0f172a;border:1.5px solid #38bdf8;border-radius:14px;padding:18px;color:#f8fafc;display:grid;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,0.9);'>",
+      "<div style='display:flex;justify-content:space-between;align-items:center;'>",
+      "<b style='color:#38bdf8;font-size:14px;'>EXPORT PLOT JADI GAME</b>",
+      "<button type='button' id='exp-close' style='width:auto;margin:0;padding:3px 9px;background:#dc2626;color:#fff;'>X</button>",
+      "</div>",
+      "<div style='display:flex;align-items:center;gap:12px;background:#1e293b;padding:10px;border-radius:10px;'>",
+      "<img id='exp-icon-prev' src='' style='width:58px;height:58px;border-radius:12px;object-fit:cover;background:#090d16;border:1.5px solid #38bdf8;display:none;'>",
+      "<div id='exp-icon-placeholder' style='width:58px;height:58px;border-radius:12px;background:#090d16;border:1.5px dashed #475569;display:flex;align-items:center;justify-content:center;font-size:10px;color:#64748b;text-align:center;'>No Icon</div>",
+      "<div style='flex:1;display:grid;gap:4px;'>",
+      "<b style='font-size:12px;color:#f8fafc;'>Ikon Aplikasi / Game</b>",
+      "<label style='display:inline-block;text-align:center;background:#0284c7;color:#fff;font-size:11px;font-weight:700;padding:5px 8px;border-radius:6px;cursor:pointer;'>",
+      "🖼️ Pilih Gambar Ikon (PNG/JPG)",
+      "<input type='file' id='exp-icon-picker' accept='image/*' style='display:none;'>",
+      "</label>",
+      "</div></div>",
+      "<label style='font-size:11.5px;color:#cbd5e1;'>Judul Game:<input type='text' id='exp-judul' value='" + plot.nama.replace(/'/g, "") + "'></label>",
+      "<label style='font-size:11.5px;color:#cbd5e1;'>Warna Loading Screen:<input type='color' id='exp-warna' value='#38bdf8'></label>",
+      "<div style='background:#1e293b;padding:8px 10px;border-radius:8px;font-size:11px;color:#94a3b8;line-height:1.4;'>",
+      "Klik tombol di bawah lalu pilih folder proyek game kamu (<b style='color:#facc15;'>folder PPP</b>) agar semua file JS & CSS menyatu jadi 1 file game utuh.</div>",
+      "<label style='display:block;text-align:center;background:linear-gradient(135deg,#0284c7,#7c3aed);color:#fff;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;'>",
+      "📂 Pilih Folder Proyek & Download Game",
+      "<input type='file' id='exp-folder-picker' webkitdirectory multiple style='display:none;'>",
+      "</label>",
+      "</div>"
+    ).join("");
+
+    modal.style.display = "flex";
+    document.getElementById("exp-close").onclick = () => { modal.style.display = "none"; };
+
+    // Konversi otomatis gambar ikon ke ukuran standar 192x192 PNG
+    document.getElementById("exp-icon-picker").onchange = function () {
+      const file = this.files && this.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const cv = document.createElement("canvas");
+          cv.width = 192;
+          cv.height = 192;
+          cv.getContext("2d").drawImage(img, 0, 0, 192, 192);
+          _draftIconDataUrl = cv.toDataURL("image/png");
+          const prev = document.getElementById("exp-icon-prev");
+          const ph = document.getElementById("exp-icon-placeholder");
+          if (prev) { prev.src = _draftIconDataUrl; prev.style.display = "block"; }
+          if (ph) ph.style.display = "none";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    if (typeof window._prosesBundlingExportPlot === "function") {
+      window._prosesBundlingExportPlot(plot, modal, () => _draftIconDataUrl);
+    }
+  };
+// =========================================================
+// EXPORT GAME STANDALONE PER-PLOT V6 (KOTAK 2/2 - SAMBUNGAN)
+// =========================================================
+  window._prosesBundlingExportPlot = function (plot, modal, getIconFn) {
+    document.getElementById("exp-folder-picker").onchange = async function () {
+      const files = this.files;
+      if (!files || files.length === 0) return;
+
+      const judulGame = document.getElementById("exp-judul").value.trim() || plot.nama;
+      const warnaTema = document.getElementById("exp-warna").value || "#38bdf8";
+      const iconUrl = typeof getIconFn === "function" ? getIconFn() : "";
+
+      const fileMap = new Map();
+      for (const f of files) {
+        fileMap.set(f.name.toLowerCase(), await f.text());
+      }
+
+      const pid = plot.id;
+      const paketGame = {
+        meta: { title: judulGame, theme: warnaTema, icon: iconUrl },
+        plot: JSON.parse(JSON.stringify(plot)),
+        anims: localStorage.getItem("GTA_SANDBOX_ANIMS_PLOT_" + pid),
+        npcs: localStorage.getItem("GTA_SANDBOX_NPCS_PLOT_" + pid),
+        gui: localStorage.getItem("GTA_SANDBOX_GUI_PLOT_" + pid),
+        guiDirs: localStorage.getItem("GTA_SANDBOX_GUI_DIRS_" + pid),
+        tools: localStorage.getItem("GTA_SANDBOX_TOOLS_PLOT_" + pid),
+        nodes: localStorage.getItem("GTA_SANDBOX_NODES_PLOT_" + pid),
+        plugins: localStorage.getItem("GTA_SANDBOX_PLUGINS_PLOT_" + pid)
+      };
+
+      let headAssets = "";
+      document.querySelectorAll("style").forEach(st => {
+        headAssets += "<style>" + st.textContent + "</style>\n";
+      });
+      document.querySelectorAll("link[rel='stylesheet']").forEach(link => {
+        const namaFile = link.href.split("/").pop().split("?")[0].toLowerCase();
+        if (fileMap.has(namaFile)) {
+          headAssets += "<style>" + fileMap.get(namaFile) + "</style>\n";
+        }
+      });
+
+      // Suntikkan tag Favicon & Apple-Touch-Icon jika pengguna memilih gambar ikon
+      const iconMetaTags = iconUrl
+        ? "<link rel='icon' type='image/png' href='" + iconUrl + "'>\n<link rel='apple-touch-icon' href='" + iconUrl + "'>\n"
+        : "";
+
+      const loadingIconHtml = iconUrl
+        ? "<img src='" + iconUrl + "' style='width:84px;height:84px;border-radius:18px;object-fit:cover;box-shadow:0 8px 25px rgba(0,0,0,0.6);border:2px solid " + warnaTema + ";'>"
+        : "";
+
+      let scriptTags = "";
+      document.querySelectorAll("script").forEach(sc => {
+        if (sc.src) {
+          const namaFile = sc.src.split("/").pop().split("?")[0].toLowerCase();
+          if (fileMap.has(namaFile)) {
+            scriptTags += "<script>" + fileMap.get(namaFile) + "<\/script>\n";
+          } else {
+            scriptTags += "<script src='" + sc.src + "'><\/script>\n";
+          }
+        } else if (sc.textContent.trim()) {
+          scriptTags += "<script>" + sc.textContent + "<\/script>\n";
+        }
+      });
+
+      const cloneBody = document.body.cloneNode(true);
+      const hapusSelector = [
+        "canvas", "script", "#hud", ".dev-box", "#plot-modal", "#shop-modal",
+        "#soc-auth-gate", "#soc-hub-modal", "#node-logic-studio-modal",
+        "#toolbox-studio-modal", "#plugin-studio-modal", "#rbx-properties-win",
+        "#anim-studio-modal", "#tool-maker-modal", "#gui-editor-panel",
+        "#avatar-modal", "#npc-modal", "#btn-quick-edit-hud", "#exp-game-modal",
+        "#btn-standalone-dialogue-editor", "#soc-chat-fab", "#soc-chat-dock"
+      ].join(", ");
+      cloneBody.querySelectorAll(hapusSelector).forEach(el => el.remove());
+
+      const htmlFinal = [
+        "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>",
+        "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>",
+        "<title>" + judulGame + "</title>",
+        iconMetaTags,
+        headAssets,
+        "</head><body>",
+        "<div id='standalone-loading-screen' style='position:fixed;inset:0;z-index:9999999;background:#090d16;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity 0.45s;'>",
+        loadingIconHtml,
+        "<h2 style='color:" + warnaTema + ";margin:0;'>" + judulGame + "</h2>",
+        "<div style='width:260px;height:8px;background:#1e293b;border-radius:99px;overflow:hidden;'>",
+        "<div style='width:100%;height:100%;background:" + warnaTema + ";'></div></div>",
+        "<small style='color:#94a3b8;'>Memuat Dunia 3D...</small></div>",
+        cloneBody.innerHTML,
+        "<script>window.IS_STANDALONE_PLAYER=true;window.STANDALONE_GAME_DATA=" + JSON.stringify(paketGame) + ";<\/script>",
+        scriptTags,
+        "</body></html>"
+      ].join("\n");
+
+      const blob = new Blob([htmlFinal], { type: "text/html;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = judulGame.replace(/[^a-zA-Z0-9_-]/g, "_") + "_WebGL.html";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      modal.style.display = "none";
+    };
+  };
+
+  // 3. Pasang Tombol Export di Menu Plot (P)
+  function pasangTombolExportPlot() {
+    const plotWin = document.getElementById("plot-window");
+    if (!plotWin || document.getElementById("btn-export-plot-game")) return;
+
+    const btn = document.createElement("button");
+    btn.id = "btn-export-plot-game";
+    btn.type = "button";
+    btn.textContent = "📦 Export Plot Ini Jadi Game (WebGL / APK)";
+    btn.style.cssText = "background:linear-gradient(135deg,#0284c7,#7c3aed);color:#fff;font-weight:700;padding:10px;margin:8px 0;border-radius:9px;border:none;cursor:pointer;width:100%;display:block;";
+    btn.onclick = window.bukaModalExportGame;
+
+    const listCont = document.getElementById("plot-list-container");
+    if (listCont && listCont.parentNode) {
+      listCont.parentNode.insertBefore(btn, listCont);
+    } else {
+      plotWin.appendChild(btn);
+    }
+  }
+
+  pasangTombolExportPlot();
+  const obs = new MutationObserver(pasangTombolExportPlot);
+  obs.observe(document.body, { childList: true, subtree: true });
+})();
